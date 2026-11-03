@@ -1,9 +1,9 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个用 Python + Tkinter 编写的 Windows Minecraft 启动器。**0.7.0 候选**在 0.6.3 基础上加入 **微软账户登录**（设备代码流程）与 **CI**；0.6.3 的加载器默认隔离仍然有效：
+一个用 Python + Tkinter 编写的 Windows Minecraft 启动器。**0.7.0 已发布**：在 0.6.3 基础上加入 **微软账户登录**（设备代码流程，已完成 Mojang allowlist 实网验收）与 **CI**；0.6.3 的加载器默认隔离仍然有效：
 
-- **微软账户登录（0.7.0 候选，待实网验收）**：在“启动游戏”页点“微软登录…”，用浏览器完成 Microsoft 设备代码验证；登录后自动使用正版档案名/UUID/访问令牌，可进入开启正版验证的服务器。刷新令牌使用 Windows DPAPI 加密保存，不写入 `config.json`/日志；随时可“退出登录”回到离线模式。
-- **Azure 应用需要 Mojang allowlist 批准**：启动器不内置官方 client ID；首次登录需填入你自己在 Microsoft Entra ID 注册的 Application (client) ID（公共客户端 + 允许 device code flow），并提交 Minecraft Java Edition Game Service API 审核。未获批准的 client ID 会在最后一步返回 `403 Invalid app registration`（账号有 Java 版也会被拒绝）。
+- **微软账户登录（0.7.0）**：在“启动游戏”页点“微软登录…”，用浏览器完成 Microsoft 设备代码验证；登录后自动使用正版档案名/UUID/访问令牌，可进入开启正版验证的服务器（已实网验证：1.20.1 启动并加入正版验证服务器成功）。刷新令牌使用 Windows DPAPI 加密保存，不写入 `config.json`/日志；随时可“退出登录”回到离线模式。
+- **Azure 应用需要 Mojang allowlist 批准**：启动器不内置官方 client ID；首次登录需填入你自己在 Microsoft Entra ID 注册的 Application (client) ID（公共客户端 + 允许 device code flow），并提交 Minecraft Java Edition Game Service API 审核。未获批准的 client ID 会在最后一步返回 `403 Invalid app registration`（账号有 Java 版也会被拒绝）。本项目申请已于 2026-10-31 提交、2026-11-03 获批。
 - **CI**：`.github/workflows/ci.yml` 在 Windows 上跑 Python 3.11/3.13 单元测试、`compileall` 和 PyInstaller onedir 构建；本地可用 `ci.ps1` 复现测试步骤。
 
 0.6.3 的修复与能力保留：
@@ -81,6 +81,8 @@
 
 ![手动下载 Java 网址](screenshots/java-links.png)
 
+![微软账户登录](screenshots/ms-login.png)
+
 ## 主要功能
 
 ### 启动
@@ -90,7 +92,7 @@
 - 自动检测 Java：`JAVA_HOME`、`PATH`、`.minecraft/runtime`、常见 JDK 目录。
 - 根据版本 JSON 的 `javaVersion.majorVersion` 推荐 Java。
 - Java 运行时管理（0.4.0）：无匹配 Java 时提示；“获取 Java…”可查看 Mojang 组件、选择安装位置和下载源、确认后下载、取消、校验/补齐、导入已有 `java.exe`，以及复制/打开自行下载的官方网址。
-- 微软账户登录（0.7.0 候选）：启动页“微软登录…”使用 Microsoft 设备代码流程；登录成功后使用正版档案名、UUID 与 Minecraft 访问令牌启动，令牌到期会自动刷新；刷新令牌用 Windows DPAPI 加密保存，退出登录会删除。
+- 微软账户登录（0.7.0）：启动页“微软登录…”使用 Microsoft 设备代码流程；登录成功后使用正版档案名、UUID 与 Minecraft 访问令牌启动，令牌到期会自动刷新；刷新令牌用 Windows DPAPI 加密保存，退出登录会删除。
 - 离线回退：未登录或退出登录时仍使用本地玩家名离线启动；微软登录失败不会破坏已安装版本。
 - 版本隔离：勾选后游戏目录使用 `versions/<版本>/`，自动识别 PCL、HMCL、mods、saves、options.txt 等标记；带 `inheritsFrom` 的加载器/整合包版本（NeoForge、Quilt、Forge、Fabric）默认隔离，不再读取共享 `.minecraft/mods`。
 - 旧版虚拟资源：启动时使用 `assets/virtual/<索引>` 或 `resources/`，不再只给警告。
@@ -181,7 +183,7 @@
     - 先尝试官方 `.sha1`；BMCLAPI 目前不提供该 sidecar、官方主机在部分网络不可达时，会在日志中明确警告，并改为校验 ZIP 可读、`install_profile.json` 的 `minecraft` 与所选版本一致、`version.json` 的 `id` 与 `install_profile` 一致；
     - 安装器仍只在用户确认后执行，参数固定为 `--installClient <游戏目录>`，不经过 shell。
 16. **下载队列（0.6.0）**：队列任务沿用同一套 URL/HTTPS/主机/重定向/公网地址检查；同一目标文件的下载在进程内串行，避免两个任务同时写同一个 `.part`；队列默认并发 1，UI 上限 3。
-17. **微软登录（0.7.0 候选）**：
+17. **微软登录（0.7.0）**：
     - 只使用 Microsoft 设备代码流程（公共客户端），不需要也不需要保存密码/client secret；
     - 认证主机独立允许列表：`login.microsoftonline.com`、`user.auth.xboxlive.com`、`xsts.auth.xboxlive.com`、`api.minecraftservices.com`；版本 JSON 不能把游戏文件指向这些主机；
     - 认证 POST 请求仍走 HTTPS、主机/重定向/公网地址校验，请求体/响应体有大小上限；
@@ -300,10 +302,10 @@ py .\launcher.py --game-dir "D:\game\.minecraft" --modpack-archive "D:\packs\pac
 
 CurseForge 可选：点右上“CurseForge Key…”粘贴 API Key（保存在本机 `config.json`，不会写入日志或发布包）。没有 Key 时请使用 Modrinth；CurseForge 作者禁止第三方分发时，启动器会拒绝自动下载并给出项目页面链接。
 
-### 登录微软账户（0.7.0 候选）
+### 登录微软账户（0.7.0）
 
 1. 先在 Microsoft Entra ID 注册一个应用（免费）：账户类型选“仅个人 Microsoft 账户”或“任何组织目录 + 个人账户”，**Authentication → Allow public client flows = Yes**，不需要 client secret，也不需要 redirect URI；复制 **Application (client) ID**。
-2. **提交 Minecraft AppID 审核**：按 [Java Edition Game Service API Review or Application Process](https://help.minecraft.net/hc/en-us/articles/16254801392141-Java-Edition-Game-Service-API-Review-or-Application-Process) 的说明提交 client ID 和 Tenant ID。未获 allowlist 批准时，最后一步会返回 `403 Invalid app registration`，与账号是否拥有 Java 版无关。本项目的申请已于 **2026-10-31 提交，等待批准**；批准前无需反复提交。
+2. **提交 Minecraft AppID 审核**：按 [Java Edition Game Service API Review or Application Process](https://help.minecraft.net/hc/en-us/articles/16254801392141-Java-Edition-Game-Service-API-Review-or-Application-Process) 的说明提交 client ID 和 Tenant ID。未获 allowlist 批准时，最后一步会返回 `403 Invalid app registration`，与账号是否拥有 Java 版无关。本项目的申请已于 **2026-10-31 提交、2026-11-03 获批**，同一 client ID 现已可完成登录。
 3. 回到启动器“启动游戏”页，点 **“微软登录…”**，粘贴 client ID，点“开始登录”。
 4. 浏览器会打开 <https://www.microsoft.com/link>；输入窗口里显示的代码并完成 Microsoft 登录。
 5. 登录成功后，账户行显示微软档案名，玩家名输入框自动锁定；启动游戏会使用正版 UUID、访问令牌和 `userType=msa`。
@@ -554,7 +556,7 @@ py .\launcher.py --game-dir "F:\tmp\mc" --install 1.20.1 --source bmclapi `
 ```text
 launcher.py                       # PyInstaller 入口
 mc_launcher/
-├─ __init__.py                    # APP_VERSION = 0.6.3（0.7.0 待验收后发布）
+├─ __init__.py                    # APP_VERSION = 0.7.0
 ├─ app.py                         # Tkinter UI：启动页 + 下载页 + 内容页 + 下载队列 + 各管理对话框
 ├─ content_tab.py                 # “内容 / 资源”标签页（搜索/版本/安装/日志）
 ├─ launcher.py                    # CLI
@@ -622,14 +624,14 @@ ci.ps1
 - **Java lzma 暂未启用**：当前只使用 Mojang 清单里的 `raw` 原文件。实测 lzma 对 Java 17 约省 23%（87 → 67 MB），对 `jre-legacy` 约省 70%（143 → 43 MB），但会增加解压/二次校验路径；本轮不启用，后续按需加入并保留 raw 回退。
 - `jre-legacy` 固定为 Java 8u51，较旧；部分旧版本/模组可能需要更新 Java 8，请手动下载后导入。
 - **微软登录需要自备 Azure client ID**：启动器不内置官方 client ID。需要在 Entra ID 注册公共客户端应用并开启“允许公共客户端流”；登录使用 device code flow，不需要 client secret。
-- **Azure 应用还需要 Mojang allowlist 批准**：仅在 Entra ID 注册应用不够。必须按 [Java Edition Game Service API Review or Application Process](https://help.minecraft.net/hc/en-us/articles/16254801392141-Java-Edition-Game-Service-API-Review-or-Application-Process) 提交 client ID 和 Tenant ID；未批准时 `login_with_xbox` 返回 `403 Invalid app registration`，即使账号拥有 Java 版也无法登录。这是 Minecraft Services 的应用级授权，不是账号问题。**本项目已于 2026-10-31 提交申请，等待批准。**
+- **Azure 应用还需要 Mojang allowlist 批准**：仅在 Entra ID 注册应用不够。必须按 [Java Edition Game Service API Review or Application Process](https://help.minecraft.net/hc/en-us/articles/16254801392141-Java-Edition-Game-Service-API-Review-or-Application-Process) 提交 client ID 和 Tenant ID；未批准时 `login_with_xbox` 返回 `403 Invalid app registration`，即使账号拥有 Java 版也无法登录。这是 Minecraft Services 的应用级授权，不是账号问题。**本项目申请已于 2026-10-31 提交、2026-11-03 获批并完成实网登录。**
 - **微软登录的边界**：只支持个人 Microsoft 账户（或包含个人账户的租户）；账号必须拥有 Minecraft Java 版且已完成迁移；儿童账户/无 Xbox 账户会由微软返回明确错误。令牌刷新失败时必须重新登录，不会静默切回离线。微软接口不是公开稳定 API，可能限流或变更。
 - **微软令牌**：刷新令牌使用 Windows DPAPI 加密保存在 `account.dat`；更换 Windows 用户、重装系统后需要重新登录。client ID 是公开标识，不是密钥。
 - 内容下载只支持 Modrinth 和 CurseForge 两个来源，不做聚合；CurseForge 需要用户自己的 API Key，未配置时只能使用 Modrinth。
 - **整合包自动启动支持原版 / Fabric / Forge / NeoForge / Quilt**：会安装 `minecraft.version` 对应的游戏版本和加载器，并注册为 `versions/<实例>`；NeoForge 1.20.1 使用 legacy `net.neoforged:forge`，1.20.2+ 使用现代 `neoforge` 版本号。
 - **NeoForge 安装器可能没有官方 SHA-1**：BMCLAPI 的 NeoForge Maven 镜像不提供 `.sha1`，官方 `maven.neoforged.net` 在部分网络会被 DNS 污染或不可达；此时启动器会警告并改用结构校验。如果要求“没有官方 SHA-1 就拒绝安装”，请暂不使用 NeoForge。
 - **Quilt 没有 BMCLAPI 镜像**：Meta 与 `maven.quiltmc.org` 只能走官方；国内网络可能较慢，失败时可重试。
-- **CI 需要推送到 GitHub 后才会真正执行**：当前工作区没有 git 远程仓库；本地可用 `ci.ps1` 跑同样的测试/编译步骤，GitHub Actions 结果以推送后的 Actions 页面为准。
+- **CI 在 GitHub Actions 上运行**：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 单元测试、`compileall` 和 PyInstaller 构建；本地可用 `ci.ps1` 复现测试步骤。
 - **下载队列是进程内队列**：默认并发 1、上限 3；重启启动器后队列清空；队列窗口关闭不会停止下载；同一游戏目录的并发任务共用文件锁，但不同任务仍可能争用带宽。
 - **队列的暂停/取消按任务生效**：已经完成的旧文件不会因后续取消而回滚；Forge/NeoForge 安装器执行阶段本身不能暂停，只能取消等待。
 - **CurseForge 只做基础适配**：搜索、分类、文件列表按 API 实现，但当前没有可用的 API Key 做过完整实网验收；`downloadUrl=null` 的文件会拒绝自动下载。CurseForge 整合包 `manifest.json` 尚未适配；本地压缩包只接受 `.mrpack` 或包含 `modrinth.index.json` 的 ZIP。
@@ -728,24 +730,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 产物：
 
 - `dist\MinecraftLauncher\MinecraftLauncher.exe`
-- `release\MinecraftLauncher-0.6.3-win64.zip`
+- `release\MinecraftLauncher-0.7.0-win64.zip`
 
 发布包是 **onedir**，必须保留 `MinecraftLauncher.exe` 和 `_internal` 文件夹；不能只复制 exe。
 
-0.6.3 发布包的大小与 SHA-256 见 `process.md` §7（发布包内 README 不写入自身哈希以避免循环）。
+0.7.0 发布包的大小与 SHA-256 见 `process.md` §7（发布包内 README 不写入自身哈希以避免循环）。
 
 配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录等会自动保存。
 
-## 已验证范围（2026-10-31）
+## 已验证范围（2026-11-03）
 
-0.7.0 候选（微软登录 / CI，源码未打包）：
+0.7.0（微软登录 / CI，已打包）：
 
-- **224 个单元/安全测试全部通过**；`py -m compileall -q mc_launcher tests` 通过。新增 22 个测试覆盖设备代码轮询、Xbox/XSTS/Minecraft 令牌链、刷新、错误映射（含 `Invalid app registration`）、DPAPI 往返、`config.json` 不落令牌、启动参数使用正版 UUID/token/`userType=msa`、POST/HTTP 错误体。
-- 用提供的 Azure client ID 实测 `devicecode` 请求成功（返回 `user_code`/`verification_uri`，15 分钟有效）。真实浏览器登录完成：Microsoft/Xbox/XSTS 均通过，最后 `login_with_xbox` 返回 **HTTP 403**，响应体为 `Invalid app registration, see https://aka.ms/AppRegInfo`。账号截图确认拥有 Minecraft: Java，因此原因是 **Azure 应用未获 Minecraft Services allowlist 批准**，不是账号所有权。未保存令牌。
-- 已把该错误改为明确提示，并记录官方 [Java Edition Game Service API Review or Application Process](https://help.minecraft.net/hc/en-us/articles/16254801392141-Java-Edition-Game-Service-API-Review-or-Application-Process)。**申请已于 2026-10-31 提交（Application ID + Tenant ID），等待 allowlist 批准**；批准后再做成功登录/启动验收。
-- UI 冒烟：主窗口创建、账户行“微软登录…/退出登录”状态正确；登录对话框已创建；成功登录待 allowlist 批准后复验。
-- **GitHub Actions 已实际通过**（run `41206762835`）：Unit tests Python 3.11、Python 3.13、PyInstaller package 三个 job 全部 success。Windows runner 的 `RUNNER~1` 短路径曾导致 6 个内容/整合包路径断言失败，已用 `.resolve()` 统一测试根路径修复。
-- 仓库：<https://github.com/canmengG/cmmcluncher>（公开）；`main` 最新提交已推送。本机真实 client ID/测试目录等敏感交接信息保存在 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`，不在仓库。
+- **2026-11-03 微软登录实网验收通过**：`--login-microsoft` 完成设备代码登录并返回正版档案（真实 UUID 与令牌仅保存在本机，不写入文档）；`--account-info` 显示令牌有效；`--dry-run` 使用正版 UUID、`userType=msa`，`--accessToken` 已打码。
+- **1.20.1 启动与正版服务器验收**：用保存的微软账户启动 1.20.1（Java 17），客户端日志出现 `Setting user: <玩家名>`、LWJGL 后端与声音引擎；随后加入本机 `online-mode=true` 的 1.20.1 服务器，服务端日志显示 `UUID of player <玩家名> is <uuid>`、`logged in with entity id …`、`joined the game`，证明正版会话校验通过。公开服务器（如 Hypixel、CubeCraft）已不支持 1.20.1，故用本地正版验证服务器完成该验收。
+- **224 个单元/安全测试全部通过**；`py -m compileall -q mc_launcher tests` 通过。22 个微软登录测试覆盖设备代码轮询、Xbox/XSTS/Minecraft 令牌链、刷新、错误映射（含 `Invalid app registration`）、DPAPI 往返、`config.json` 不落令牌、启动参数使用正版 UUID/token/`userType=msa`、POST/HTTP 错误体。
+- **CI**：GitHub Actions run `41206762835`（Python 3.11/3.13 测试 + PyInstaller package）全部 success。
+- 发布包 `release\MinecraftLauncher-0.7.0-win64.zip`，大小与 SHA-256 见 `process.md` §7；exe 冒烟标题 `Minecraft Launcher 0.7.0`。
+- 截图：`screenshots/ui.png`（微软账户已登录）、`screenshots/ms-login.png`（设备代码登录对话框）。
+- 仓库：<https://github.com/canmengG/cmmcluncher>（公开）；`main` 已推送。本机真实 client ID/测试目录等敏感交接信息保存在 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`，不在仓库。
 
 0.6.3：
 
