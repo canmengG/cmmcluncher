@@ -745,7 +745,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - **2026-11-03 微软登录实网验收通过**：`--login-microsoft` 完成设备代码登录并返回正版档案（真实 UUID 与令牌仅保存在本机，不写入文档）；`--account-info` 显示令牌有效；`--dry-run` 使用正版 UUID、`userType=msa`，`--accessToken` 已打码。
 - **1.20.1 启动与正版服务器验收**：用保存的微软账户启动 1.20.1（Java 17），客户端日志出现 `Setting user: <玩家名>`、LWJGL 后端与声音引擎；随后加入本机 `online-mode=true` 的 1.20.1 服务器，服务端日志显示 `UUID of player <玩家名> is <uuid>`、`logged in with entity id …`、`joined the game`，证明正版会话校验通过。公开服务器（如 Hypixel、CubeCraft）已不支持 1.20.1，故用本地正版验证服务器完成该验收。
 - **224 个单元/安全测试全部通过**；`py -m compileall -q mc_launcher tests` 通过。22 个微软登录测试覆盖设备代码轮询、Xbox/XSTS/Minecraft 令牌链、刷新、错误映射（含 `Invalid app registration`）、DPAPI 往返、`config.json` 不落令牌、启动参数使用正版 UUID/token/`userType=msa`、POST/HTTP 错误体。
-- **CI**：GitHub Actions run `41206762835`（Python 3.11/3.13 测试 + PyInstaller package）全部 success。
+- **CI**：GitHub Actions run `41586310681`（0.7.0 提交；Python 3.11/3.13 测试 + PyInstaller package）全部 success。
 - 发布包 `release\MinecraftLauncher-0.7.0-win64.zip`，大小与 SHA-256 见 `process.md` §7；exe 冒烟标题 `Minecraft Launcher 0.7.0`。
 - 截图：`screenshots/ui.png`（微软账户已登录）、`screenshots/ms-login.png`（设备代码登录对话框）。
 - 仓库：<https://github.com/canmengG/cmmcluncher>（公开）；`main` 已推送。本机真实 client ID/测试目录等敏感交接信息保存在 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`，不在仓库。
