@@ -9,16 +9,16 @@
 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心。Python 3.13 + Tkinter，运行时仅标准库，
 不引入 requests/httpx 等第三方依赖；打包用 PyInstaller（onedir）。
 
-- 当前版本：`0.7.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- 发布包：`release\MinecraftLauncher-0.7.0-win64.zip`（13,696,427 字节 / 1008 条目，
-  SHA-256 `88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4`）
+- 当前版本：`0.8.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- 发布包：`release\MinecraftLauncher-0.8.0-win64.zip`（13,725,575 字节 / 1008 条目，
+  SHA-256 `FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787`）
 - 公开仓库：<https://github.com/canmengG/cmmcluncher>（`main`）
 - 本机工作区：`F:\project\mclunch`
 
 ## 快速命令（Windows PowerShell）
 
 ```powershell
-py -m unittest discover -v          # 基线：224 个测试通过
+py -m unittest discover -v          # 基线：236 个测试通过
 py -m compileall -q mc_launcher tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1          # dist + release zip
@@ -48,7 +48,7 @@ py .\launcher.py --version
    任务/计划产物），再改代码。
 4. 用 `/context` 看上下文余量；接近自动压缩前主动 `/compact` 或进入收尾；关键结论立即写进
    任务卡/`process.md`，不要依赖聊天历史。
-5. 完成前跑 `py -m unittest discover -v`（224 通过）与 `py -m compileall -q mc_launcher tests`。
+5. 完成前跑 `py -m unittest discover -v`（236 通过）与 `py -m compileall -q mc_launcher tests`。
 6. 提交信息用 `collab(<id>): ...`；推送分支，不直接推 `main`。
 7. 评审由任务卡指定的 Reviewer 做（默认 DeepSeek）：按任务卡的验收命令看 `git diff main...collab/<id>`，
    评审写入 `collab/reviews/<id>.md`；合并/发布由人工决定。
@@ -117,7 +117,7 @@ py .\launcher.py --version
 ## 必须遵守
 
 1. 改动前先读 `process.md` 的 §0/§1/§2/§6；改动后同步 README/process（若影响行为或验收）。
-2. 提交前跑完整测试与 `compileall`；保持基线 224 个测试通过。
+2. 提交前跑完整测试与 `compileall`；保持基线 236 个测试通过。
 3. **不要提交**任何真实 client ID、`account.dat`、`%APPDATA%\MinecraftLauncher\config.json`、
    `HANDOFF.local.md` 或截图中的真实账户名；文档使用 `<client-id>`/`<玩家名>` 占位符。
 4. 版本号只在发布时改（`mc_launcher/__init__.py`），并同步 README/process、重新打包、更新
@@ -133,8 +133,8 @@ py .\launcher.py --version
 
 ## 已知限制
 
-Java lzma 未启用；Linux/macOS 未支持；CurseForge 仅基础适配（无 API Key 完整验收）；
-Forge 旧版本/Java 8 未完整实网；NeoForge/Quilt 整合包仅加载器与 fixture 验证；下载队列不跨重启。
+Java lzma 未启用；Linux/macOS 未支持；CurseForge 含 `manifest.json` 本地导入与 API 适配（无 API Key 完整实网验收）；
+Forge 旧版本/Java 8 未完整实网；NeoForge/Quilt 整合包仅加载器与 fixture 验证；下载队列持久化仅单实例生效。
 公开服务器已普遍不支持 1.20.1，正版服务器验收使用本机 `online-mode=true` 服务端。
 
 ## 交接状态

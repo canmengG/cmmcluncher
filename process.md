@@ -1,15 +1,15 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-11-29 18:04（Asia/Shanghai）
-- **交接版本**：0.7.0 发布包（微软登录 / CI + 0.6.3 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
+- **更新时间**：2026-11-29 18:12（Asia/Shanghai）
+- **交接版本**：0.8.0 发布包（下载队列持久化 + CurseForge `manifest.json` 本地整合包导入 + 0.7.0 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
 - **交接对象**：用户决策 / Antigravity 执行 / DeepSeek 评估与评审（三方圆桌，见 §0.6）
 - **当前模式**：单代理 A（2026-11-29 起）
 - **工作区**：`F:\project\mclunch`（2026-11-29 从原 DSH 工作区迁移；本机路径，仓库可在任意路径检出）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机实际验收目录，用户授权修改）；历史临时目录 `_download_test\game`、`game-1.6.4`、`game-1.5.2`、`game-26.3`、`java-test`；临时 `build\content-test-game`、`build\cli-test`
-- **当前结论**：0.7.0 在 0.6.3 基础上加入 **微软 OAuth 设备代码登录**（`core/msauth.py`、`core/secure_store.py`、GUI/CLI、DPAPI 令牌存储）与 **CI**。**2026-11-03 allowlist 获批**：`--login-microsoft` 实网登录成功（正版档案 + UUID + 令牌），`--account-info` 正常；1.20.1 已用正版账户启动并加入 `online-mode=true` 服务器，服务端日志确认 `UUID of player … is …` 与 `joined the game`。**224 个单元/安全测试通过**；`compileall` 通过；GitHub Actions run `41586310681`（3.11/3.13 + PyInstaller，0.7.0 提交）全部 success。**0.7.0 已打包**，大小与 SHA-256 见 §2.1；Java lzma 经实测评估后仍不启用（见 §6.13）。
+- **当前结论**：0.8.0 在 0.7.0 基础上新增 **下载队列持久化与重启恢复**（`queue.json` 原子落盘、重启统一暂停态恢复、4 类任务安全重校验、`全部继续`、修复内容页隔离目录入队变量缺陷）与 **CurseForge `manifest.json` 本地整合包导入**（解析 MC/Forge/Fabric/NeoForge/Quilt 加载器、安全解压 `overrides`、有 Key 批量解析下载、无 Key/禁止分发时生成 `curseforge-manual-downloads.txt`）。**236 个单元/安全测试通过**；`compileall` 与 `ci.ps1` 通过；**0.8.0 已打包**（13,725,575 字节 / 1008 条目，SHA-256 见 §2.1/§7，包内 README 与仓库逐字节一致，exe 标题 `Minecraft Launcher 0.8.0` 冒烟通过）。Java lzma 仍暂不启用，CurseForge 无真实 API Key 实网验收。
 - **目标**：Windows 本地 Minecraft 启动器；本地启动 + 官方/镜像下载 + 加载器安装 + 文件校验 + Java 管理 + 内容下载（Mod/整合包/数据包/资源包/光影包）+ 下载队列，不做远程管理。
 
-> **新对话接续提示**：先读 §0 和 [README.md](README.md)，再读项目根目录 `HANDOFF.local.md`（本机交接，已 gitignore）与 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`。当前发布包 `0.7.0`；微软 allowlist 已于 2026-11-03 生效，实网登录、1.20.1 启动与正版服务器验收通过，224 个测试与 GitHub Actions 全部通过；0.7.0 已打包（SHA-256 见 §2.1）。**代理接手只读 §0/§1/§2/§6 与 AGENTS.md，不要整文件读取本文件（1400+ 行）。** Java lzma 仍暂不启用，Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 仍属后续版本。
+> **新对话接续提示**：先读 §0 和 [README.md](README.md)，再读项目根目录 `HANDOFF.local.md`（本机交接，已 gitignore）与 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`。当前发布包 `0.8.0`（236 测试通过，SHA-256 见 §2.1/§7，exe 标题冒烟通过）；微软 allowlist 已于 2026-11-03 生效，0.7.0 实网登录、1.20.1 启动与正版服务器验收通过。**代理接手只读 §0/§1/§2/§6 与 AGENTS.md，不要整文件读取本文件（1500+ 行）。** Java lzma 仍暂不启用，Linux/macOS、Forge 旧版本/Java 8 实网与 CurseForge 有 Key 实网验收仍属后续项。
 
 ---
 
@@ -31,20 +31,20 @@
 
 - 每个阶段开始前写清：目标、非目标、验收命令、涉及文件；一个阶段只做一个可评审的增量。
 - 出现以下任一情况即停止新功能、转入收尾：阶段目标达成；测试/README/process/发布包开始不一致；接近自动压缩（`/context` 接近上限，或已 `/compact`/换会话）；评审意见积压。
-- 收尾必须做：`py -m unittest discover -v` 224 通过、`compileall` 通过、README/process 同步、必要时打包并更新 SHA-256、把版本/状态/下一步/已知限制写进本文件。
+- 收尾必须做：`py -m unittest discover -v` 236 通过、`compileall` 通过、README/process 同步、必要时打包并更新 SHA-256、把版本/状态/下一步/已知限制写进本文件。
 - 阶段或版本目标（实现、测试、打包、复验）完成即可结束并写交接，不要求用完多少上下文；不再保留“0.5.0 在 50% 内完成”这一历史条款。
 - 多代理并行：同一文件同一时间只允许一个代理写；任务用分支隔离，合并由人工决定。
 
 ### 0.2 新对话启动步骤
 
 1. 读本文件 §0、§1、§2、§6 和 README。
-2. 确认环境（§0.3）；运行 `py -m unittest discover -v`，基线应为 **224 个通过**；当前发布包为 0.7.0。
+2. 确认环境（§0.3）；运行 `py -m unittest discover -v`，基线应为 **236 个通过**；当前发布包为 0.8.0。
 3. 跑一次 `py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --verify 1.20.1` 作为下载/启动基线。
 4. 跑一次 `py .\launcher.py --java-info --game-dir "F:\game\minecraft\mc\.minecraft" --game-version 1.20.1`；`--verify-java` 的 `--java-dir` 指向本机已安装的运行时（若不存在则跳过该步）。
 5. 内容下载基线：`py .\launcher.py --content-search jei --content-type mod --content-game-version 1.20.1 --content-loader fabric --content-limit 3`，以及 `--content-install jei ... --dry-run`。
 6. 整合包基线：`py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --modpack-archive build\live-cache\fabulously-optimized.mrpack --dry-run`（缓存不存在则跳过）。
 7. 微软登录基线：`py .\launcher.py --account-info`；已登录时显示正版档案与令牌状态。重新登录用 `--login-microsoft --ms-client-id <id>`（allowlist 已于 2026-11-03 生效）。完整登录后跑 `--dry-run`，确认 `account: microsoft` 且 `--accessToken` 为 `<redacted>`。
-8. 下一阶段建议优先级：Java lzma（可选）→ Linux/macOS → Forge 旧版本/Java 8 实网 → NeoForge/Quilt 整合包实网安装（下载队列持久化已合并 `main` `6700c70`；CurseForge `manifest.json` 本地导入已在分支 `solo/curseforge-modpack` 实现并离线测试通过，待合并与发版，真实 CurseForge API Key 实网验收仍待提供 Key）；0.6.3 的剩余限制见 §5.16，0.7.0 验收记录见 §6.15，本轮记录见 §6.17–§6.18。
+8. 下一阶段建议优先级：等待用户提出新阶段需求；历史候选项还有 Java lzma（可选）、Linux/macOS、Forge 旧版本/Java 8 实网、NeoForge/Quilt 整合包实网安装与 CurseForge 有 API Key 实网验收；0.6.3 剩余限制见 §5.16，0.7.0 见 §6.15，0.8.0 见 §6.17–§6.19。
 9. 结束前按 §0.1.1 写交接；若打包发布，更新 README、process、release zip 与 SHA-256。
 10. 收尾时按 §0.5/§0.6 关闭任务（DSH 清空任务列表；Antigravity 完成/归档任务），确认没有残留的“进行中”任务。
 
@@ -54,9 +54,9 @@
 - Java：`C:\Program Files\Java\jdk-17\bin\java.exe`（1.20.1 / Fabric / Forge / NeoForge legacy 实测）；1.21.11 + NeoForge 21.11.48 实测使用 `C:\Program Files\Java\jdk-22\bin\java.exe`（目标建议 21）；本机另有 Java 8/11/23/27 可用。
 - 历史记录：启动器下载的 Java 17.0.15 曾位于 `D:\game\_download_test\java-test\java-runtime-gamma\bin\java.exe`（403 文件 / 86.9 MB）；迁移后该路径可能已不存在。
 - 网络：Mojang 官方源与 BMCLAPI 均可用；Modrinth API/CDN 可用（搜索、版本、文件下载均实测）；CurseForge 无 API Key，未做完整实网验收；`maven.neoforged.net` 在本机被 DNS 污染/不可达，BMCLAPI `/maven/net/neoforged/...` 可用但无 `.sha1`；Quilt Meta/Maven 官方可用且无 BMCLAPI 镜像；`login.microsoftonline.com` 可访问，Azure client ID `<client-id>` 的 `devicecode` 请求成功；**2026-11-03 allowlist 获批后 `--login-microsoft` 实网登录成功，正版 1.20.1 加入 `online-mode=true` 服务器通过。**
-- 稳定版发布包：`release\MinecraftLauncher-0.7.0-win64.zip`，13,696,427 字节 / 1008 个条目，SHA-256 `88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4`；0.6.3 及更早包保留。
+- 稳定版发布包：`release\MinecraftLauncher-0.8.0-win64.zip`，13,725,575 字节 / 1008 个条目，SHA-256 `FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787`；0.7.0 及更早包保留。
 - Git：本机原无 git；已通过 TUNA 镜像安装 PortableGit 2.56.0.4 到 `%LOCALAPPDATA%\Programs\PortableGit`，并把 `cmd` 加入用户 PATH。仓库 `https://github.com/canmengG/cmmcluncher`（公开），`main` 已推送；提交身份 `canmengG <canmengG@users.noreply.github.com>`。GitHub Actions run `41586310681` / `41586666594`（0.7.0 与后续文档提交）的 Python 3.11/3.13 测试与 PyInstaller package 全部 success；更早的 `41206762835` 为 0.6.x 记录。因 `github.com:443` 不稳定，remote 使用 SSH，并添加了仓库级写权限 deploy key `Minecraft Launcher push`（本地 `~/.ssh/id_ed25519_canmengG`）；不需要时可在仓库 Settings → Deploy keys 删除。
-- 0.7.0 的微软登录与 CI 已完成实网验收（allowlist 于 2026-11-03 生效）。仍未实现：Java lzma（评估后暂缓）、Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 实网验证、队列持久化。不得在文档中把未实现或未实网验收项标为已完成。
+- 0.8.0 已完成下载队列持久化与 CurseForge `manifest.json` 本地整合包导入（236 测试通过，0.8.0 已打包与 exe 冒烟通过）；0.7.0 的微软登录与 CI 已完成实网验收。仍未实现/未实网验收：Java lzma（评估后暂缓）、Linux/macOS、CurseForge 真实 API Key 实网验收、Forge 旧版本/Java 8 实网验证。不得在文档中把未实现或未实网验收项标为已完成。
 
 ### 0.4 关键文件
 
@@ -212,11 +212,13 @@
 | **0.7.0 微软登录** | **完成（2026-11-03 实网验收）** | `core/msauth.py` 设备代码/XBL/XSTS/MC/profile/refresh；`core/secure_store.py` DPAPI；GUI 登录对话框、CLI `--login-microsoft`/`--account-info`/`--logout-microsoft`；启动使用正版 UUID/token/`userType=msa`。allowlist 2026-11-03 获批后实网登录成功，`--account-info` 正常 |
 | **0.7.0 CI** | **完成（Actions 通过）** | `.github/workflows/ci.yml`（Windows 3.11/3.13 + 测试/compileall + PyInstaller package job）；`ci.ps1` 本地复现；`build.ps1` 支持无 `.venv` 时回退 `python`；0.7.0 提交 run `41586310681` 全部 success |
 | **Java lzma 评估** | **暂不启用** | 实测 Java 17 省 23%、jre-legacy 省 70%；因仅覆盖部分文件且新增解压/校验路径，本轮只记录决策 |
-| 单元/安全测试 | 完成 | **224 个测试通过**（新增 22 个微软登录/网络安全/启动参数测试） |
-| 真实环境验证 | 完成 | NeoForge 1.20.1-47.1.106（3675 文件）、NeoForge 21.11.48（4695 文件）、Quilt 0.27.0（3653 文件）均校验通过；Fabulously Optimized 5.2.8 实网安装保留；微软登录 + 1.20.1 正版服务器 2026-11-03 通过 |
-| 文档/截图 | 完成 | README/process 更新到 0.7.0；新增 `screenshots/ui.png`（微软账户已登录）与 `screenshots/ms-login.png`（设备代码登录） |
-| 打包 | 完成（0.7.0） | `release\MinecraftLauncher-0.7.0-win64.zip`（13,696,427 字节 / 1008 条目；SHA-256 `88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4`） |
-| exe 冒烟测试 | 通过（0.7.0） | 窗口标题 `Minecraft Launcher 0.7.0`，进程正常响应 |
+| **0.8.0 下载队列持久化** | **完成** | `%APPDATA%\MinecraftLauncher\queue.json` 原子落盘、重启恢复为暂停态、“全部继续”、4 类任务规格安全重校验（不含令牌/Key）、损坏回退、修复内容页隔离模式入队变量问题 |
+| **0.8.0 CurseForge 本地整合包** | **完成（离线测试通过）** | `manifest.json` 解析（Forge/Fabric/NeoForge/Quilt/未知加载器）、自定义 `overrides` 安全解压、有 Key 批量 `POST /mods/files` 解析下载、无 Key/禁止分发生成 `curseforge-manual-downloads.txt`；无真实 Key 实网验收 |
+| 单元/安全测试 | 完成 | **236 个测试通过**（0.8.0 新增 7 个队列持久化 + 5 个 CurseForge 整合包测试） |
+| 真实环境验证 | 完成 | NeoForge 1.20.1-47.1.106（3675 文件）、NeoForge 21.11.48（4695 文件）、Quilt 0.27.0（3653 文件）均校验通过；Fabulously Optimized 5.2.8 实网安装保留；微软登录 + 1.20.1 正版服务器 2026-11-03 通过；0.8.0 隔离 `%APPDATA%` UI 队列持久化冒烟通过 |
+| 文档/截图 | 完成 | README/process/AGENTS 更新到 0.8.0；包内 README 与仓库逐字节一致；截图沿用 0.7.0 |
+| 打包 | 完成（0.8.0） | `release\MinecraftLauncher-0.8.0-win64.zip`（13,725,575 字节 / 1008 条目；SHA-256 `FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787`） |
+| exe 冒烟测试 | 通过（0.8.0） | 窗口标题 `Minecraft Launcher 0.8.0`，进程正常响应 |
 | **非沙箱实机验证** | **通过（0.7.0）** | 微软登录、1.20.1 启动并加入正版验证服务器均实网通过 |
 
 ### 1.2 关键里程碑
@@ -258,6 +260,7 @@
 35. 2026-10-31 0.6.2 修复 Mojang 源下 NeoForge 元数据被允许列表拒绝：加载器客户端允许 BMCLAPI Maven，`fetch_neoforge_builds("1.21.11")` 返回 46 个版本；202 个测试通过。
 36. 2026-10-31 0.6.3 修复加载器版本默认读取共享 `.minecraft/mods`：带 `inheritsFrom` 的版本默认隔离；NeoForge/Quilt `--dry-run` 的 `--gameDir` 指向各自 `versions/<版本>`。
 37. 2026-11-03 Mojang allowlist 获批：`--login-microsoft` 实网登录成功，`--account-info` 正常；1.20.1 用正版账户启动并加入 `online-mode=true` 服务器（服务端 `UUID of player … is …`、`joined the game`）；224 个测试与 GitHub Actions 保持通过；0.7.0 打包（13,696,427 字节 / 1008 条目）与 exe 冒烟通过。
+38. 2026-11-29 0.8.0 发布（单代理 A）：完成下载队列持久化与重启恢复（+7 测试）、CurseForge `manifest.json` 本地整合包导入（+5 测试 + fixture），**236 个测试与 `ci.ps1` 全部通过**；打包 `release\MinecraftLauncher-0.8.0-win64.zip`（13,725,575 字节 / 1008 条目，包内 README 与仓库逐字节一致），exe 冒烟标题 `Minecraft Launcher 0.8.0`（`Responding=True`）。
 
 ---
 
@@ -267,7 +270,8 @@
 
 | 文件 | 说明 |
 |---|---|
-| `release\MinecraftLauncher-0.7.0-win64.zip` | 0.7.0 发布包（微软登录 / CI），13,696,427 字节 / 1008 个条目；SHA-256 `88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4` |
+| `release\MinecraftLauncher-0.8.0-win64.zip` | 0.8.0 发布包（队列持久化 + CurseForge `manifest.json` 本地整合包），13,725,575 字节 / 1008 个条目；SHA-256 `FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787` |
+| `release\MinecraftLauncher-0.7.0-win64.zip` | 上一版 0.7.0 包（微软登录 / CI），13,696,427 字节 / 1008 个条目；SHA-256 `88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4` |
 | `release\MinecraftLauncher-0.6.3-win64.zip` | 上一版 0.6.3 包（加载器版本默认隔离），13,623,033 字节 / 1007 个条目；SHA-256 `FBFE9A85CA3B697A883F8468923D8004892BBB9B9B3EC7161601378EAC0F54EC` |
 | `release\MinecraftLauncher-0.6.2-win64.zip` | 上一版 0.6.2 包（加载器镜像允许列表修复），13,621,178 字节 / 1007 个条目；SHA-256 `684E5E2945863670A9A3FE1387F828F08B18243ECBB89CE7FB0C040982606F20` |
 | `release\MinecraftLauncher-0.6.1-win64.zip` | 上一版 0.6.1 包（内容页游戏版本默认值修复），13,620,896 字节 / 1007 个条目；SHA-256 `91972BA4739EE661F5AFC43B47F93DA31E367FF979AF4D095397E0E8F00D3008` |
@@ -277,7 +281,7 @@
 | `release\MinecraftLauncher-0.5.2-win64.zip` | 上一版 0.5.2 包，13,578,203 字节 / 1007 个条目；SHA-256 `2189356657E25B24EEAF2BF9E8D4DA029D71051EB4C4BEC666B392191C7634D0` |
 | `release\MinecraftLauncher-0.5.1-win64.zip` | 上一版 0.5.1 包，13,578,431 字节 / 1007 个条目；SHA-256 `304186B0D53AEBECADFE59B6BEC9DCC8E5E028495DC5A2AE81DF40B6DAC2D7F9` |
 | `release\MinecraftLauncher-0.5.0-win64.zip` | 更早的 0.5.0 包，13,556,619 字节 / 1007 个条目；SHA-256 `FE824BA317FFF9C102AEE1F940E10DE6E69647A98853EDE658DD3331076160AF` |
-| `dist\MinecraftLauncher\MinecraftLauncher.exe` | PyInstaller onedir 主程序（0.7.0，窗口标题冒烟通过） |
+| `dist\MinecraftLauncher\MinecraftLauncher.exe` | PyInstaller onedir 主程序（0.8.0，窗口标题冒烟通过） |
 | `dist\MinecraftLauncher\_internal\` | 必须与 exe 同目录 |
 | `README.md` | 使用、微软登录、内容下载、整合包实例、Java 管理、版本管理、缓存清理、并发/分段、安全、CLI、构建、CI |
 | `ci.ps1` | 本地 CI 复现（测试 + compileall） |
@@ -302,7 +306,7 @@
 ```text
 launcher.py                       # PyInstaller 入口
 mc_launcher/
-├─ __init__.py                    # APP_VERSION = 0.7.0
+├─ __init__.py                    # APP_VERSION = 0.8.0
 ├─ app.py                         # Tkinter：启动页 + 下载页 + 内容页 + 下载队列 + 各管理对话框
 ├─ content_tab.py                 # “内容 / 资源”标签页
 ├─ launcher.py                    # CLI
@@ -974,7 +978,8 @@ Forge 1.12.2 等旧版本需要 Java 8 和旧 installer；当前逻辑会按版�
 - [x] 审批通过后完成微软实网登录，并以正版账户启动 1.20.1 并加入正版验证服务器
 - [x] 登录验收通过后打包 0.7.0、更新 SHA-256/exe 冒烟与截图
 - [x] 下载队列持久化与重启恢复（已合并 `main` `6700c70`，231 测试通过）
-- [x] CurseForge `manifest.json` 本地整合包导入支持（分支 `solo/curseforge-modpack`，236 测试通过，待用户评审/合并与发版打包；无真实 Key 实网验收）
+- [x] CurseForge `manifest.json` 本地整合包导入支持（已合并 `main` `56dea2c`，236 测试通过；无真实 Key 实网验收）
+- [x] 0.8.0 发版：升版本、236 测试与 `ci.ps1`、`build.ps1` 打包、SHA-256 与包内 README 一致性校验、exe 冒烟（`Minecraft Launcher 0.8.0`）
 
 ### 6.2 0.5.x 实施结果（0.5.0 → 0.5.3）
 
@@ -1499,6 +1504,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 
 ---
 
+### 6.19 0.8.0 合并与发布（2026-11-29）
+
+- **合并**：将 `solo/curseforge-modpack` 快进合并到 `main`（`56dea2c`）并清理本地临时分支。
+- **版本与文档**：`APP_VERSION` 从 `0.7.0` 升至 `0.8.0`；在打包前先同步 `README.md`（保证包内 README 与仓库逐字节一致）。
+- **验证与打包**：
+  - `py .\launcher.py --version` → `0.8.0`；
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1`：**236 个单元/安全测试全部通过**，`compileall` 通过；
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1`：构建 `dist\MinecraftLauncher\MinecraftLauncher.exe` 并打包 `release\MinecraftLauncher-0.8.0-win64.zip`（**13,725,575 字节 / 1008 条目**，SHA-256 `FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787`）；校验包内 `README.md` 与仓库 `README.md` 逐字节一致；
+  - exe 冒烟（隔离临时 `APPDATA`）：窗口标题 `Minecraft Launcher 0.8.0`，`Responding=True`，无提前退出并正常关闭。
+- **下一步**：等待用户提出下一阶段需求（候选项含 Java `lzma`、Linux/macOS、Forge 旧版本/Java 8 实网、CurseForge 真实 API Key 实网验收等）。
+
+---
+
 ## 7. 交接检查清单
 
 - [x] 安全 HTTP 层
@@ -1561,11 +1579,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 - [x] 2026-11-03 allowlist 获批：微软实网登录 + 正版 1.20.1 启动 + `online-mode` 服务器加入
 - [x] 0.7.0 打包/SHA-256/exe 冒烟（13,696,427 字节 / 1008 条目；`88CC4B01…`；标题 `Minecraft Launcher 0.7.0`）
 - [x] 0.7.0 截图更新（`ui.png`、`ms-login.png`）
+- [x] 0.8.0 下载队列持久化与重启恢复（+7 测试，总计 231；隔离 UI 冒烟通过）
+- [x] 0.8.0 CurseForge `manifest.json` 本地整合包导入（+5 测试 + fixture，总计 236；无真实 Key 实网验收）
+- [x] 0.8.0 打包/SHA-256/包内 README 校验/exe 冒烟（13,725,575 字节 / 1008 条目；`FBB74F31…`；标题 `Minecraft Launcher 0.8.0`）
 - [x] 任务列表已清空（§0.5）
 - [x] 非沙箱双击 0.4.0 exe 完整复验（用户确认）
 - [x] 非沙箱双击 0.6.3 exe / NeoForge / Quilt 读取自身 mods 复验（用户确认可正常启动）
 
-0.7.0 在 0.6.3 基础上加入微软登录与 CI；allowlist 于 2026-11-03 获批，实网登录、1.20.1 启动与正版服务器验收通过，224 个测试与 GitHub Actions 全部通过，发布包 13,696,427 字节 / 1008 条目。后续未完成项见 §6.2 / §6.15。
+0.8.0 在 0.7.0 基础上新增下载队列持久化与 CurseForge `manifest.json` 本地整合包导入，236 个测试与 `ci.ps1` 全部通过，发布包 13,725,575 字节 / 1008 条目（包内 README 与仓库一致），exe 冒烟标题 `Minecraft Launcher 0.8.0`。后续未完成项见 §6.2 / §6.19。
+
+> 0.8.0 发布包 SHA-256：`FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787`（13,725,575 字节 / 1008 条目）
 
 > 0.7.0 发布包 SHA-256：`88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4`（13,696,427 字节 / 1008 条目）
 

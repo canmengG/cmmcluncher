@@ -1,6 +1,11 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个用 Python + Tkinter 编写的 Windows Minecraft 启动器。**0.7.0 已发布**：在 0.6.3 基础上加入 **微软账户登录**（设备代码流程，已完成 Mojang allowlist 实网验收）与 **CI**；0.6.3 的加载器默认隔离仍然有效：
+一个用 Python + Tkinter 编写的 Windows Minecraft 启动器。**0.8.0 已发布**：在 0.7.0 基础上新增 **下载队列持久化与重启恢复** 与 **CurseForge `manifest.json` 本地整合包导入**，并保留 0.7.0 全部能力：
+
+- **下载队列持久化与重启恢复（0.8.0）**：未完成队列任务（游戏/加载器安装、Mod/资源包/光影/数据包、在线与本地整合包）以原子写入保存到本机 `%APPDATA%\MinecraftLauncher\queue.json`（仅存纯 JSON 规格，不含微软令牌与 CurseForge API Key）；重启后统一以暂停状态恢复并支持队列窗口“全部继续”，恢复时重新执行 URL 允许列表、SHA-1 与路径安全校验，顺带修复内容页隔离模式下入队与安装目标变量问题。
+- **CurseForge `manifest.json` 本地整合包导入（0.8.0）**：内容页“从压缩包安装…”与 CLI `--modpack-archive` 现同时支持 Modrinth `.mrpack` 与 CurseForge `manifest.json` ZIP；解析 Minecraft 版本与 Forge/Fabric/NeoForge/Quilt 加载器、安全解压 `overrides`（含自定义目录路径穿越防护）；有 CurseForge API Key 时批量解析并下载允许第三方分发且带 SHA-1 的文件，无 Key 或作者禁止分发时仍创建可启动实例并在实例目录生成 `curseforge-manual-downloads.txt` 手动下载清单。
+
+0.7.0 能力保留：
 
 - **微软账户登录（0.7.0）**：在“启动游戏”页点“微软登录…”，用浏览器完成 Microsoft 设备代码验证；登录后自动使用正版档案名/UUID/访问令牌，可进入开启正版验证的服务器（已实网验证：1.20.1 启动并加入正版验证服务器成功）。刷新令牌使用 Windows DPAPI 加密保存，不写入 `config.json`/日志；随时可“退出登录”回到离线模式。
 - **Azure 应用需要 Mojang allowlist 批准**：启动器不内置官方 client ID；首次登录需填入你自己在 Microsoft Entra ID 注册的 Application (client) ID（公共客户端 + 允许 device code flow），并提交 Minecraft Java Edition Game Service API 审核。未获批准的 client ID 会在最后一步返回 `403 Invalid app registration`（账号有 Java 版也会被拒绝）。本项目申请已于 2026-10-31 提交、2026-11-03 获批。
@@ -556,7 +561,7 @@ py .\launcher.py --game-dir "F:\tmp\mc" --install 1.20.1 --source bmclapi `
 ```text
 launcher.py                       # PyInstaller 入口
 mc_launcher/
-├─ __init__.py                    # APP_VERSION = 0.7.0
+├─ __init__.py                    # APP_VERSION = 0.8.0
 ├─ app.py                         # Tkinter UI：启动页 + 下载页 + 内容页 + 下载队列 + 各管理对话框
 ├─ content_tab.py                 # “内容 / 资源”标签页（搜索/版本/安装/日志）
 ├─ launcher.py                    # CLI
@@ -731,15 +736,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 产物：
 
 - `dist\MinecraftLauncher\MinecraftLauncher.exe`
-- `release\MinecraftLauncher-0.7.0-win64.zip`
+- `release\MinecraftLauncher-0.8.0-win64.zip`
 
 发布包是 **onedir**，必须保留 `MinecraftLauncher.exe` 和 `_internal` 文件夹；不能只复制 exe。
 
-0.7.0 发布包的大小与 SHA-256 见 `process.md` §7（发布包内 README 不写入自身哈希以避免循环）。
+0.8.0 发布包的大小与 SHA-256 见 `process.md` §7（发布包内 README 不写入自身哈希以避免循环）。
 
 配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录等会自动保存。
 
-## 已验证范围（2026-11-03）
+## 已验证范围（2026-11-29）
+
+0.8.0（下载队列持久化 + CurseForge `manifest.json` 本地整合包导入，已打包）：
+
+- **236 个单元/安全测试全部通过**；`py -m compileall -q mc_launcher tests` 与 `.\ci.ps1` 通过。
+- **下载队列持久化（+7 测试）**：覆盖退出保存与重启恢复为暂停态、`resume_all`、崩溃恢复（`running`→`paused`）、完成/取消/移除自动清理、损坏/超大/部分非法文件回退、4 类任务纯 JSON 规格往返与安全重校验（不含密钥、拒绝非法主机/HTTP/路径穿越/缺 SHA-1）；隔离 `%APPDATA%` Tkinter UI 冒烟通过。
+- **CurseForge `manifest.json` 本地导入（+5 测试 + fixture）**：覆盖 Forge/Fabric/NeoForge/Quilt/未知加载器解析、自定义 `overrides` 目录与路径穿越/zip-slip 拒绝、无 Key 安装与 `curseforge-manual-downloads.txt` 生成、有 Key 批量 `POST /mods/files` 解析与 5 类不安全/受限条目过滤及补齐清理、CLI `--modpack-archive ... --dry-run` 不写盘验证（无真实 CurseForge API Key 的完整实网验收仍待提供 Key）。
+- 发布包 `release\MinecraftLauncher-0.8.0-win64.zip`，大小与 SHA-256 见 `process.md` §7；exe 冒烟标题 `Minecraft Launcher 0.8.0`。
 
 0.7.0（微软登录 / CI，已打包）：
 

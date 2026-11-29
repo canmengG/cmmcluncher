@@ -1,4 +1,4 @@
 """A small offline Minecraft launcher."""
 
 APP_NAME = "Minecraft Launcher"
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.8.0"
