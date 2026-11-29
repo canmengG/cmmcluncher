@@ -1,20 +1,20 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-11-29 10:05（Asia/Shanghai）
+- **更新时间**：2026-11-29 12:35（Asia/Shanghai）
 - **交接版本**：0.7.0 发布包（微软登录 / CI + 0.6.3 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
-- **交接对象**：用户验收 / Antigravity（本机项目已迁移）
+- **交接对象**：用户决策 / Antigravity 执行 / DeepSeek 评估与评审（三方圆桌，见 §0.6）
 - **工作区**：`F:\project\mclunch`（2026-11-29 从原 DSH 工作区迁移；本机路径，仓库可在任意路径检出）
-- **测试游戏目录**：`D:\game\.minecraft`（用户授权修改）；`_download_test\game`、`game-1.6.4`、`game-1.5.2`、`game-26.3`、`java-test`；临时 `build\content-test-game`、`build\cli-test`
+- **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机实际验收目录，用户授权修改）；历史临时目录 `_download_test\game`、`game-1.6.4`、`game-1.5.2`、`game-26.3`、`java-test`；临时 `build\content-test-game`、`build\cli-test`
 - **当前结论**：0.7.0 在 0.6.3 基础上加入 **微软 OAuth 设备代码登录**（`core/msauth.py`、`core/secure_store.py`、GUI/CLI、DPAPI 令牌存储）与 **CI**。**2026-11-03 allowlist 获批**：`--login-microsoft` 实网登录成功（正版档案 + UUID + 令牌），`--account-info` 正常；1.20.1 已用正版账户启动并加入 `online-mode=true` 服务器，服务端日志确认 `UUID of player … is …` 与 `joined the game`。**224 个单元/安全测试通过**；`compileall` 通过；GitHub Actions run `41586310681`（3.11/3.13 + PyInstaller，0.7.0 提交）全部 success。**0.7.0 已打包**，大小与 SHA-256 见 §2.1；Java lzma 经实测评估后仍不启用（见 §6.13）。
 - **目标**：Windows 本地 Minecraft 启动器；本地启动 + 官方/镜像下载 + 加载器安装 + 文件校验 + Java 管理 + 内容下载（Mod/整合包/数据包/资源包/光影包）+ 下载队列，不做远程管理。
 
-> **新对话接续提示**：先读 §0 和 [README.md](README.md)，再读项目根目录 `HANDOFF.local.md`（本机交接，已 gitignore）与 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`。当前发布包 `0.7.0`；微软 allowlist 已于 2026-11-03 生效，实网登录、1.20.1 启动与正版服务器验收通过，224 个测试与 GitHub Actions 全部通过；0.7.0 已打包（SHA-256 见 §2.1）。Java lzma 仍暂不启用，Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 仍属后续版本。
+> **新对话接续提示**：先读 §0 和 [README.md](README.md)，再读项目根目录 `HANDOFF.local.md`（本机交接，已 gitignore）与 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`。当前发布包 `0.7.0`；微软 allowlist 已于 2026-11-03 生效，实网登录、1.20.1 启动与正版服务器验收通过，224 个测试与 GitHub Actions 全部通过；0.7.0 已打包（SHA-256 见 §2.1）。**代理接手只读 §0/§1/§2/§6 与 AGENTS.md，不要整文件读取本文件（1400+ 行）。** Java lzma 仍暂不启用，Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 仍属后续版本。
 
 ---
 
 ## 0. 交接约定（固定保留）
 
-### 0.1 上下文与阶段结束规则（原文保留）
+### 0.1 上下文与阶段结束规则（DSH 时期原文保留；Antigravity 见 §0.1.1）
 
 > 项目要求上下文不到50%时阶段性结束该项目，同时写出下一步交接。占用不到50%时若完成项目也可结束。
 
@@ -26,27 +26,35 @@
 - 任务列表按 §0.5 管理：单步任务不建、完成即标、阶段收尾清空。
 - 每次交接必须包含：当前版本/状态、已完成、未完成、下一步计划、关键文件、验证命令、测试目录、已知限制。
 
+### 0.1.1 Antigravity 执行口径（2026-11-29 增补，替代 §0.1 的 50% 规则）
+
+- 每个阶段开始前写清：目标、非目标、验收命令、涉及文件；一个阶段只做一个可评审的增量。
+- 出现以下任一情况即停止新功能、转入收尾：阶段目标达成；测试/README/process/发布包开始不一致；接近自动压缩（`/context` 接近上限，或已 `/compact`/换会话）；评审意见积压。
+- 收尾必须做：`py -m unittest discover -v` 224 通过、`compileall` 通过、README/process 同步、必要时打包并更新 SHA-256、把版本/状态/下一步/已知限制写进本文件。
+- 阶段或版本目标（实现、测试、打包、复验）完成即可结束并写交接，不要求用完多少上下文；不再保留“0.5.0 在 50% 内完成”这一历史条款。
+- 多代理并行：同一文件同一时间只允许一个代理写；任务用分支隔离，合并由人工决定。
+
 ### 0.2 新对话启动步骤
 
 1. 读本文件 §0、§1、§2、§6 和 README。
 2. 确认环境（§0.3）；运行 `py -m unittest discover -v`，基线应为 **224 个通过**；当前发布包为 0.7.0。
-3. 跑一次 `py .\launcher.py --game-dir "D:\game\.minecraft" --verify 1.20.1` 作为下载/启动基线。
-4. 跑一次 `py .\launcher.py --java-info --game-dir "D:\game\.minecraft" --game-version 1.20.1` 与 `--verify-java java-runtime-gamma --java-dir "D:\game\_download_test\java-test"`，确认 0.4.0 功能可用。
+3. 跑一次 `py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --verify 1.20.1` 作为下载/启动基线。
+4. 跑一次 `py .\launcher.py --java-info --game-dir "F:\game\minecraft\mc\.minecraft" --game-version 1.20.1`；`--verify-java` 的 `--java-dir` 指向本机已安装的运行时（若不存在则跳过该步）。
 5. 内容下载基线：`py .\launcher.py --content-search jei --content-type mod --content-game-version 1.20.1 --content-loader fabric --content-limit 3`，以及 `--content-install jei ... --dry-run`。
-6. 整合包基线：`py .\launcher.py --game-dir "D:\game\.minecraft" --modpack-archive build\live-cache\fabulously-optimized.mrpack --dry-run`。
+6. 整合包基线：`py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --modpack-archive build\live-cache\fabulously-optimized.mrpack --dry-run`（缓存不存在则跳过）。
 7. 微软登录基线：`py .\launcher.py --account-info`；已登录时显示正版档案与令牌状态。重新登录用 `--login-microsoft --ms-client-id <id>`（allowlist 已于 2026-11-03 生效）。完整登录后跑 `--dry-run`，确认 `account: microsoft` 且 `--accessToken` 为 `<redacted>`。
 8. 下一阶段建议优先级：Java lzma（可选）→ Linux/macOS → CurseForge `manifest.json` → Forge 旧版本/Java 8 实网 → NeoForge/Quilt 整合包实网安装 → 队列持久化；0.6.3 的剩余限制见 §5.16，0.7.0 验收记录见 §6.15。
-9. 结束前按 §0.1 写交接；若打包发布，更新 README、process、release zip 与 SHA-256。
-10. 收尾时按 §0.5 清空任务列表，确认 GUI 中没有残留的“待办/进行中”任务。
+9. 结束前按 §0.1.1 写交接；若打包发布，更新 README、process、release zip 与 SHA-256。
+10. 收尾时按 §0.5/§0.6 关闭任务（DSH 清空任务列表；Antigravity 完成/归档任务），确认没有残留的“进行中”任务。
 
-### 0.3 环境事实（2026-10-31）
+### 0.3 环境事实（2026-11-29 复核）
 
 - Python：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3）。
 - Java：`C:\Program Files\Java\jdk-17\bin\java.exe`（1.20.1 / Fabric / Forge / NeoForge legacy 实测）；1.21.11 + NeoForge 21.11.48 实测使用 `C:\Program Files\Java\jdk-22\bin\java.exe`（目标建议 21）；本机另有 Java 8/11/23/27 可用。
-- 启动器下载的 Java 17.0.15：`D:\game\_download_test\java-test\java-runtime-gamma\bin\java.exe`（403 文件 / 86.9 MB）。
+- 历史记录：启动器下载的 Java 17.0.15 曾位于 `D:\game\_download_test\java-test\java-runtime-gamma\bin\java.exe`（403 文件 / 86.9 MB）；迁移后该路径可能已不存在。
 - 网络：Mojang 官方源与 BMCLAPI 均可用；Modrinth API/CDN 可用（搜索、版本、文件下载均实测）；CurseForge 无 API Key，未做完整实网验收；`maven.neoforged.net` 在本机被 DNS 污染/不可达，BMCLAPI `/maven/net/neoforged/...` 可用但无 `.sha1`；Quilt Meta/Maven 官方可用且无 BMCLAPI 镜像；`login.microsoftonline.com` 可访问，Azure client ID `<client-id>` 的 `devicecode` 请求成功；**2026-11-03 allowlist 获批后 `--login-microsoft` 实网登录成功，正版 1.20.1 加入 `online-mode=true` 服务器通过。**
 - 稳定版发布包：`release\MinecraftLauncher-0.7.0-win64.zip`，13,696,427 字节 / 1008 个条目，SHA-256 `88CC4B0118623CF589908006EE89373F4C2FDA3519CE12C07DE666EBB978B2E4`；0.6.3 及更早包保留。
-- Git：本机原无 git；已通过 TUNA 镜像安装 PortableGit 2.56.0.4 到 `%LOCALAPPDATA%\Programs\PortableGit`，并把 `cmd` 加入用户 PATH。仓库 `https://github.com/canmengG/cmmcluncher`（公开），`main` 已推送；提交身份 `canmengG <canmengG@users.noreply.github.com>`。GitHub Actions run `41206762835` 的 Python 3.11/3.13 测试与 PyInstaller package 全部 success。因 `github.com:443` 不稳定，remote 使用 SSH，并添加了仓库级写权限 deploy key `Minecraft Launcher push`（本地 `~/.ssh/id_ed25519_canmengG`）；不需要时可在仓库 Settings → Deploy keys 删除。
+- Git：本机原无 git；已通过 TUNA 镜像安装 PortableGit 2.56.0.4 到 `%LOCALAPPDATA%\Programs\PortableGit`，并把 `cmd` 加入用户 PATH。仓库 `https://github.com/canmengG/cmmcluncher`（公开），`main` 已推送；提交身份 `canmengG <canmengG@users.noreply.github.com>`。GitHub Actions run `41586310681` / `41586666594`（0.7.0 与后续文档提交）的 Python 3.11/3.13 测试与 PyInstaller package 全部 success；更早的 `41206762835` 为 0.6.x 记录。因 `github.com:443` 不稳定，remote 使用 SSH，并添加了仓库级写权限 deploy key `Minecraft Launcher push`（本地 `~/.ssh/id_ed25519_canmengG`）；不需要时可在仓库 Settings → Deploy keys 删除。
 - 0.7.0 的微软登录与 CI 已完成实网验收（allowlist 于 2026-11-03 生效）。仍未实现：Java lzma（评估后暂缓）、Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 实网验证、队列持久化。不得在文档中把未实现或未实网验收项标为已完成。
 
 ### 0.4 关键文件
@@ -66,7 +74,7 @@
 - 测试：`tests/test_loaders.py`、`tests/test_taskqueue.py`、`tests/test_content.py`、`tests/test_modpack.py`、`tests/test_java_runtime.py`、`tests/test_download.py`、`tests/test_segments.py`、`tests/test_cache.py`、`tests/test_version_admin.py`、`tests/test_core.py`、`tests/fixtures/content/`、`tests/manual_download_check.py`
 - 打包/文档：`build.ps1`、`README.md`、`process.md`、`screenshots/`
 
-### 0.5 任务列表（todo）使用约定（固定保留）
+### 0.5 任务列表（todo）使用约定（DSH 专用；Antigravity 见下）
 
 背景：DSH Web GUI 的任务列表是**持久面板**。`todo_write` 写入后不会随某条回复结束自动消失；只要列表里还有 `pending` / `in_progress` 项，界面就会持续显示该任务列表。0.3.0 收尾时曾因未关闭列表而让面板长期停留，因此把以下要求固定为项目约定：
 
@@ -75,6 +83,26 @@
 3. **阶段收尾前必须清空任务列表**（`todo_write` 传入空数组）或全部标记 `completed`；写交接、打包、最终回复前确认 GUI 无残留任务。
 4. 新对话接手时，若发现上一轮遗留的任务列表，**先清空/重置再开始**；遗留列表不得当作项目进度来源，进度一律以本文件 §1 为准。
 5. 任务列表是工作过程提示，**不是项目交付物**：不写入 README/release，不计入测试、验收或版本号。
+
+> Antigravity 不读 DSH 的 todo 面板：用 Agent Manager 的任务/计划产物管理阶段，收尾时把任务标完成或归档；进度仍以本文件 §1 为准。
+
+### 0.6 三方圆桌与协作协议（2026-11-29）
+
+角色：
+
+- **用户**：提出需求、决定优先级、拍板合并/发布。
+- **DeepSeek（DSH）**：评估需求、拆分任务、写任务卡与验收命令、评审 diff、维护交接；不直接改实现，除非用户明确要求。
+- **Antigravity（Gemini）**：按任务卡实现、跑测试、提交；不自行扩大范围；完成后在任务卡写结果与验证。
+
+共享工作区 + Git 流程：
+
+1. DeepSeek 在 `collab/tasks/<id>.md` 写任务卡（目标/非目标/涉及文件/验收命令/禁止事项）。
+2. 人工把需求与任务卡交给 Antigravity；Antigravity 从 `main` 开 `collab/<id>` 分支实现。
+3. Antigravity 跑 `py -m unittest discover -v` 与 `compileall`，提交 `collab(<id>): ...`，推送分支（不直接改 `main`）。
+4. DeepSeek 拉取分支，按任务卡评审：`git diff main...collab/<id>`、测试结果、文档一致性；评审写入 `collab/reviews/<id>.md`。
+5. 人工决定合并；DeepSeek 更新本文件交接，必要时发布。
+
+纪律：同一文件同一时间只允许一个代理写；一次只评审一个任务；任务卡不写真实密钥/账户；有争议以测试与文档为准。
 
 ---
 
@@ -1370,7 +1398,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 
 ### 6.16 项目迁移与 Antigravity 交接（2026-11-29）
 
-- 全部文件（21,690 个 / 785,303,953 字节，含 `.git`、`.venv`、`build`、`dist`、`release`、`screenshots`）从 `D:\wd\deepseek-harness\default-workspace` 迁移到 `F:\project\mclunch`；原目录已清空。
+- 迁移时全部文件（21,690 个 / 785,303,953 字节，含 `.git`、`.venv`、`build`、`dist`、`release`、`screenshots`）从 `D:\wd\deepseek-harness\default-workspace` 迁移到 `F:\project\mclunch`；原目录已清空。迁移后新增 `AGENTS.md`、`HANDOFF.local.md` 等，当前约 21,701 个文件。
 - 迁移后校验：`git status` 干净、HEAD 仍为 `61d59e8`、`py -m unittest discover` 224 通过、`compileall` 通过、`.venv` 的 pip 与 PyInstaller 6.22.3 可用、0.7.0 发布包 SHA-256 未变（`88CC4B01…`）。
 - 本机交接细节写入项目根目录 `HANDOFF.local.md`（已加入 `.gitignore`，不随公开仓库发布）；`%APPDATA%\MinecraftLauncher\HANDOFF.local.md` 也已同步更新。
 - 代码、版本号与发布包均未改动；后续在 Antigravity 中打开 `F:\project\mclunch` 继续。
