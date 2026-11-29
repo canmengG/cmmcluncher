@@ -27,7 +27,7 @@
 
 - **整合包可启动**：读取 `.mrpack` 的 `dependencies`，自动安装对应的 Minecraft + Fabric/Forge/NeoForge/Quilt，注册为 `versions/<实例>/<实例>.json`，版本目录本身就是游戏目录；
 - **版本隔离**：每个整合包拥有自己的 `mods/`、`config/`、`saves/`、`options.txt`，不会污染其他版本；删除该版本即可同时删除它的整合包内容；
-- **本地压缩包安装**：内容页“从压缩包安装…”和 CLI `--modpack-archive` 可直接安装本地 `.mrpack` 或包含 `modrinth.index.json` 的 ZIP；
+- **本地压缩包安装**：内容页“从压缩包安装…”和 CLI `--modpack-archive` 可直接安装本地 `.mrpack`（`modrinth.index.json`）或 CurseForge 整合包 ZIP（`manifest.json`）；
 - **安装前预览/确认**：显示 Minecraft 版本、加载器、实例目录、文件数和大小；本地压缩包同样经过 ZIP 安全校验。
 
 0.5.0 已有的内容下载中心：
@@ -142,7 +142,7 @@
   - 光影包 → `<游戏目录>/shaderpacks/`；
   - 数据包 → 必须选择包含 `level.dat` 的世界，安装到 `<世界>/datapacks/`；
   - 整合包 → 下载 `.mrpack` 到缓存，校验 ZIP 和 `modrinth.index.json`，自动安装声明的 Minecraft + Fabric/Forge，创建 `versions/<实例>/<实例>.json`；`mods/`、`config/`、`saves/` 直接放在 `versions/<实例>/`，并写 `.mc-launcher-modpack.json`。
-- **本地压缩包**：结果区“从压缩包安装…”选择 `.mrpack` 或带 `modrinth.index.json` 的 ZIP；先读取索引并显示依赖/实例路径，确认后才安装。CLI 对应 `--modpack-archive PATH`，`--modpack-name` 可自定义实例名，`--modpack-no-launch` 只整理内容。
+- **本地压缩包**：结果区“从压缩包安装…”选择 `.mrpack`、带 `modrinth.index.json` 的 ZIP 或 CurseForge 整合包 ZIP（`manifest.json`）；先读取索引并显示依赖/实例路径，确认后才安装。对 CurseForge 整合包：已配置 API Key 时批量解析并下载允许第三方分发且带 SHA-1 的文件；未配置 Key 或作者禁止分发（`downloadUrl=null`）时，仍会安装游戏、加载器与 `overrides` 并在实例目录生成 `curseforge-manual-downloads.txt` 手动下载清单。CLI 对应 `--modpack-archive PATH`，`--modpack-name` 可自定义实例名，`--modpack-no-launch` 只整理内容，`--curseforge-key` 可传入 API Key。
 - **隔离与命名**：实例名默认 `<项目 slug 或整合包名>-<整合包版本>`；同一整合包重复安装会复用并修复原实例，遇到其他版本的目录则自动追加 `-2`、`-3`，不会覆盖无关版本。
 - **确认与覆盖**：点击“下载并安装”或“从压缩包安装”后再弹窗确认；实例已存在时询问是否覆盖同名文件；暂停保留 `.part`，取消会删除本次文件。
 - **安装记录**：普通内容写入游戏目录 `.mc-launcher-content.json`（项目/版本/文件名/SHA-1/大小/来源）；再次搜索时结果表显示“已安装”。整合包实例内写入 `.mc-launcher-modpack.json`，记录 `launchable`、版本目录、加载器和文件 SHA-1。
@@ -174,7 +174,7 @@
     - 必须提供 SHA-1 才自动下载，否则拒绝并提示手动下载；
     - 文件名只取最后一段并检查 Windows 保留名/非法字符/扩展名，目标必须位于游戏目录（数据包为所选世界）内，拒绝磁盘根目录和 Windows 目录；
     - 整合包 ZIP 检查条目数、解压后总大小、单文件大小、路径穿越、绝对路径、驱动器、符号链接和加密条目；`overrides` 解压后再次做 `is_within` 校验；
-    - 本地 `.mrpack`/ZIP 与在线下载走同一套 `read_mrpack`、ZIP 校验、SHA-1 校验和目标路径检查；只接受包含 `modrinth.index.json` 的压缩包，不执行压缩包内任何程序；
+    - 本地 `.mrpack`/ZIP（含 CurseForge `manifest.json`）与在线下载走同一套 ZIP 安全校验、SHA-1 校验和目标路径检查；只接受包含 `modrinth.index.json` 或 `manifest.json` 的压缩包，不执行压缩包内任何程序；CurseForge `overrides` 目录名同样经过路径穿越校验，批量解析返回的条目只允许 `CONTENT_HOSTS` HTTPS 地址、带 SHA-1 且扩展名为 `.jar`/`.zip` 的文件；
     - 整合包实例名、版本目录和 `inheritsFrom` 目标都经过 `safe_component`/`is_within` 检查；新实例的游戏目录就是 `versions/<实例>` 本身，不能借 `..` 或绝对路径写出 `versions/`；0.5.1 的嵌套 `.minecraft` 旧实例仍可修复；
     - 安装函数要求显式 `confirmed=True`，UI 必须点击“下载并安装”/“从压缩包安装”并在确认框选“是”，CLI 必须交互确认或 `--yes`；`--dry-run` 只打印计划；
     - CurseForge Key 只保存在本机 `config.json`，不写入日志、不打包进 release。
@@ -635,7 +635,7 @@ ci.ps1
 - **CI 在 GitHub Actions 上运行**：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 单元测试、`compileall` 和 PyInstaller 构建；本地可用 `ci.ps1` 复现测试步骤。
 - **下载队列（单实例持久化）**：默认并发 1、上限 3；未完成任务（等待/下载中/暂停）保存在 `queue.json`，重启后统一以暂停状态恢复，需点击“继续”或“全部继续”；已结束记录不跨重启保留，不做多进程共享；队列窗口关闭不会停止下载；同一游戏目录的并发任务共用文件锁，但不同任务仍可能争用带宽。
 - **队列的暂停/取消按任务生效**：已经完成的旧文件不会因后续取消而回滚；Forge/NeoForge 安装器执行阶段本身不能暂停，只能取消等待。
-- **CurseForge 只做基础适配**：搜索、分类、文件列表按 API 实现，但当前没有可用的 API Key 做过完整实网验收；`downloadUrl=null` 的文件会拒绝自动下载。CurseForge 整合包 `manifest.json` 尚未适配；本地压缩包只接受 `.mrpack` 或包含 `modrinth.index.json` 的 ZIP。
+- **CurseForge 适配边界**：搜索、分类、文件列表及本地 `manifest.json` 整合包导入（解析 MC/加载器、提取 `overrides`、有 Key 时批量 `POST /mods/files` 解析下载、无 Key 或 `downloadUrl=null` 时生成 `curseforge-manual-downloads.txt`）均已按 API 实现并由离线 fixture 测试覆盖，但当前没有可用的 API Key 做过完整实网验收；`downloadUrl=null` 或缺失 SHA-1 的文件会拒绝自动下载。
 - 整合包加载器版本必须存在于 Fabric Meta / Forge Maven / NeoForge Maven / Quilt Meta；整合包声明的版本被上游删除时安装会失败并提示，不会静默换版本。
 - 依赖只展示（必需/可选/不兼容），不自动递归下载；需要用户自行处理版本冲突。
 - 数据包只支持安装到已有世界（必须包含 `level.dat`），不能创建新世界；资源包/光影包不做游戏内启用，需要玩家在游戏里选择。

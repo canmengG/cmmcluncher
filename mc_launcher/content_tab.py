@@ -1974,6 +1974,13 @@ class ContentTab(tk.Frame):
             return
         self._set_busy(False)
         detail = format_instance_plan(plan)
+        if plan.index.format == "curseforge" and plan.index.curseforge_files:
+            cf_key = str(self.app._config.get("curseforge_api_key", "")).strip()
+            if not cf_key:
+                detail += (
+                    "\n\n提示：当前未配置 CurseForge API Key，将先安装游戏/加载器并解压 overrides，"
+                    "同时在实例目录生成 curseforge-manual-downloads.txt 手动下载清单。"
+                )
         if not dependencies.launchable and dependencies.reason:
             detail += f"\n\n注意：{dependencies.reason}"
         if not self._confirm(
@@ -2037,6 +2044,7 @@ class ContentTab(tk.Frame):
 
         def worker() -> None:
             try:
+                cf_key = str(self.app._config.get("curseforge_api_key", "")).strip()
                 outcome = install_instance(
                     plan,
                     confirmed=True,
@@ -2047,6 +2055,7 @@ class ContentTab(tk.Frame):
                     cancel=self._install_cancel,
                     pause=pause,
                     logger=self._thread_log,
+                    curseforge_api_key=cf_key,
                 )
             except CancelledError:
                 self._post("install_cancelled", generation)

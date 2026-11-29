@@ -2454,6 +2454,7 @@ class LauncherApp(tk.Tk):
                         data["segments"],
                         lambda message: context.log(message, "muted"),
                     )
+                    cf_key = str(self._config.get("curseforge_api_key", "")).strip()
                     outcome = install_instance(
                         plan_to_run,
                         confirmed=True,
@@ -2470,6 +2471,7 @@ class LauncherApp(tk.Tk):
                         cancel=context.cancel,
                         pause=context.pause,
                         logger=lambda message: context.log(message, "muted"),
+                        curseforge_api_key=cf_key,
                     )
                     self._post(
                         "queue_modpack_done",

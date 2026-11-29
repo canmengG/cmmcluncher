@@ -1,0 +1,29 @@
+{
+  "minecraft": {
+    "version": "1.20.1",
+    "modLoaders": [
+      {
+        "id": "forge-47.4.0",
+        "primary": true
+      }
+    ]
+  },
+  "manifestType": "minecraftModpack",
+  "manifestVersion": 1,
+  "name": "Sample CurseForge Pack",
+  "version": "1.0.0",
+  "author": "TestAuthor",
+  "files": [
+    {
+      "projectID": 238222,
+      "fileID": 5846880,
+      "required": true
+    },
+    {
+      "projectID": 306612,
+      "fileID": 5550001,
+      "required": false
+    }
+  ],
+  "overrides": "overrides"
+}

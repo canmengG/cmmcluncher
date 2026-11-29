@@ -386,8 +386,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--modpack-archive",
         metavar="PATH",
         help=(
-            "Install a local .mrpack/ZIP containing modrinth.index.json as an "
-            "isolated, launchable version"
+            "Install a local .mrpack/ZIP containing modrinth.index.json or "
+            "CurseForge manifest.json as an isolated, launchable version"
         ),
     )
     parser.add_argument(
@@ -1106,12 +1106,20 @@ def _install_modpack_archive(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
+    cf_key = _content_key(args)
     print(format_instance_plan(plan))
-    print(
-        f"压缩包：{archive}\n"
-        f"内容文件：{len(index.files)} 个，约 "
-        f"{human_size(sum(item.size or 0 for item in index.files))}"
-    )
+    if index.format == "curseforge":
+        key_note = "已配置（将尝试批量解析下载）" if cf_key else "未配置（将生成手动下载清单）"
+        print(
+            f"压缩包：{archive}\n"
+            f"CurseForge 模组条目：{len(index.curseforge_files)} 个；API Key：{key_note}"
+        )
+    else:
+        print(
+            f"压缩包：{archive}\n"
+            f"内容文件：{len(index.files)} 个，约 "
+            f"{human_size(sum(item.size or 0 for item in index.files))}"
+        )
     if args.dry_run:
         print("--dry-run：只打印计划，不读取/解压内容，也不下载。")
         return 0
@@ -1143,6 +1151,7 @@ def _install_modpack_archive(args: argparse.Namespace) -> int:
                 item.downloaded, item.total, item.current
             ),
             logger=lambda message: print(f"  {message}", file=sys.stderr),
+            curseforge_api_key=cf_key,
         )
     except (LauncherError, OSError) as exc:
         print(f"\nERROR: {exc}", file=sys.stderr)

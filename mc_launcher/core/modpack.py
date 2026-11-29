@@ -38,14 +38,16 @@ from .content import (
     ContentProgress,
     ContentProject,
     ContentVersion,
+    CurseForgeSource,
+    MODPACK_FORMAT_CURSEFORGE,
     ModpackIndex,
     ModpackOutcome,
     ModpackPlan,
     content_instance_name,
     download_modpack_archive,
     install_modpack,
+    read_modpack_archive,
     read_modpack_marker,
-    read_mrpack,
     write_modpack_marker,
 )
 from .errors import VersionError
@@ -142,6 +144,15 @@ def resolve_modpack_dependencies(index: ModpackIndex) -> ModpackDependencies:
             f"整合包同时声明了多个加载器（{names}），无法确定要安装哪一个。"
         )
     if not declared:
+        unknown_loader = index.dependencies.get("unknown-loader", "").strip()
+        if unknown_loader:
+            return ModpackDependencies(
+                minecraft=minecraft,
+                loader="unknown",
+                loader_version=unknown_loader,
+                launchable=False,
+                reason=f"暂不支持自动安装整合包声明的加载器：{unknown_loader}；当前只整理整合包内容。",
+            )
         return ModpackDependencies(minecraft=minecraft)
 
     key, loader, label = declared[0]
@@ -395,6 +406,8 @@ def install_instance(
     java_path: Path | None = None,
     deep: bool = True,
     workers: int = 6,
+    curseforge_source: CurseForgeSource | None = None,
+    curseforge_api_key: str = "",
 ) -> ModpackOutcome:
     """Install a modpack as a launchable, isolated version.
 
@@ -439,6 +452,8 @@ def install_instance(
             pause=pause,
             confirmed=True,
             logger=log,
+            curseforge_source=curseforge_source,
+            curseforge_api_key=curseforge_api_key,
         )
         outcome.launchable = False
         outcome.version_id = ""
@@ -513,6 +528,8 @@ def install_instance(
         confirmed=True,
         logger=log,
         write_marker=False,
+        curseforge_source=curseforge_source,
+        curseforge_api_key=curseforge_api_key,
     )
     _write_instance_version(plan, version_id)
     outcome.launchable = True
@@ -543,9 +560,11 @@ def install_modpack_archive(
     java_path: Path | None = None,
     deep: bool = True,
     workers: int = 6,
+    curseforge_source: CurseForgeSource | None = None,
+    curseforge_api_key: str = "",
 ) -> ModpackOutcome:
-    """Install a ``.mrpack``/ZIP that contains ``modrinth.index.json``."""
-    index = read_mrpack(Path(archive_path))
+    """Install a local Modrinth (``.mrpack``) or CurseForge (``manifest.json``) archive."""
+    index = read_modpack_archive(Path(archive_path))
     plan = build_instance_plan(
         index, game_root, slug=slug, overwrite=overwrite, launch=launch
     )
@@ -562,6 +581,8 @@ def install_modpack_archive(
         java_path=java_path,
         deep=deep,
         workers=workers,
+        curseforge_source=curseforge_source,
+        curseforge_api_key=curseforge_api_key,
     )
 
 
@@ -628,7 +649,7 @@ def download_and_install_launchable_modpack(
 
 def format_instance_plan(plan: ModpackInstancePlan) -> str:
     lines = [
-        f"整合包：{plan.index.name} {plan.index.version_id}",
+        f"整合包：{plan.index.name} {plan.index.version_id}（{plan.index.format_label}）",
         f"依赖：{plan.dependencies.summary}",
         f"版本目录：{plan.version_dir}",
         f"隔离游戏目录：{plan.game_dir}",
@@ -638,6 +659,11 @@ def format_instance_plan(plan: ModpackInstancePlan) -> str:
             else "可启动版本：不会创建（仅整理内容）"
         ),
     ]
+    if plan.index.format == MODPACK_FORMAT_CURSEFORGE:
+        lines.append(
+            f"CurseForge 模组条目：{len(plan.index.curseforge_files)} 个"
+            "（配置 API Key 时自动解析下载，无 Key 或禁止第三方分发时生成手动下载清单）"
+        )
     if plan.dependencies.reason:
         lines.append(f"说明：{plan.dependencies.reason}")
     return "\n".join(lines)

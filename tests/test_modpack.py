@@ -9,11 +9,21 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from mc_launcher.core.content import ContentError, ModpackIndex, read_mrpack
+from mc_launcher.core.content import (
+    CURSEFORGE_MANUAL_LIST_NAME,
+    ContentError,
+    CurseForgeSource,
+    MODPACK_FORMAT_CURSEFORGE,
+    ModpackIndex,
+    read_curseforge_manifest,
+    read_modpack_archive,
+    read_mrpack,
+)
 from mc_launcher.core.modpack import (
     LoaderInstallResult,
     build_instance_plan,
     download_and_install_launchable_modpack,
+    format_instance_plan,
     install_instance,
     install_modpack_archive,
     resolve_modpack_dependencies,
@@ -449,6 +459,332 @@ class LaunchableInstallTests(unittest.TestCase):
                 / "a.jar"
             ).is_file()
         )
+
+
+class _FakeCurseForgeClient(FakeClient):
+    def __init__(self, post_responses: dict[str, bytes], downloads=None) -> None:
+        super().__init__(downloads=downloads)
+        self.post_responses = post_responses
+        self.post_calls: list[tuple[str, dict]] = []
+
+    def post_json(self, url: str, payload: dict, *, headers=None):
+        self.post_calls.append((url, payload))
+        if not headers or not headers.get("x-api-key"):
+            return 403, b"{}"
+        body = self.post_responses.get(url)
+        if body is None:
+            return 404, b"{}"
+        return 200, body
+
+
+class CurseForgeModpackTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.root = self.base / "game"
+        self.fixture_manifest = (
+            Path(__file__).resolve().parent
+            / "fixtures"
+            / "content"
+            / "curseforge_manifest.json"
+        )
+
+    def _make_cf_zip(
+        self,
+        name: str = "cf-pack.zip",
+        *,
+        manifest: dict | None = None,
+        extra_entries: dict[str, bytes] | None = None,
+    ) -> Path:
+        path = self.base / name
+        data = (
+            manifest
+            if manifest is not None
+            else json.loads(self.fixture_manifest.read_text(encoding="utf-8"))
+        )
+        entries: dict[str, bytes] = {
+            "manifest.json": json.dumps(data).encode("utf-8"),
+            "overrides/config/cf.toml": b"cf = true\n",
+        }
+        if extra_entries:
+            entries.update(extra_entries)
+        _write_zip(path, entries)
+        return path
+
+    def test_parse_curseforge_manifest_loaders_and_custom_overrides(self) -> None:
+        archive = self._make_cf_zip()
+        index = read_modpack_archive(archive)
+        self.assertEqual(index.format, MODPACK_FORMAT_CURSEFORGE)
+        self.assertEqual(index.name, "Sample CurseForge Pack")
+        self.assertEqual(index.version_id, "1.0.0")
+        self.assertEqual(index.minecraft_version, "1.20.1")
+        self.assertEqual(index.dependencies.get("forge"), "47.4.0")
+        self.assertEqual(len(index.curseforge_files), 2)
+        self.assertTrue(index.has_overrides)
+        self.assertEqual(read_mrpack(archive).name, index.name)
+        self.assertEqual(read_curseforge_manifest(archive).name, index.name)
+
+        cases = (
+            ("fabric-0.16.9", "fabric", "0.16.9", True),
+            ("neoforge-21.1.77", "neoforge", "21.1.77", True),
+            ("quilt-0.27.0", "quilt", "0.27.0", True),
+            ("liteloader-1.12.2", "unknown", "liteloader-1.12.2", False),
+        )
+        for idx, (loader_id, expected_loader, expected_ver, launchable) in enumerate(cases):
+            manifest = {
+                "minecraft": {
+                    "version": "1.20.1",
+                    "modLoaders": [{"id": loader_id, "primary": True}],
+                },
+                "manifestType": "minecraftModpack",
+                "manifestVersion": 1,
+                "name": f"Pack-{idx}",
+                "version": "1.0",
+                "files": [],
+                "overrides": "custom-overrides",
+            }
+            zip_path = self._make_cf_zip(
+                f"cf-{idx}.zip",
+                manifest=manifest,
+                extra_entries={"custom-overrides/config/a.txt": b"hi"},
+            )
+            parsed = read_curseforge_manifest(zip_path)
+            self.assertEqual(parsed.overrides_dir, "custom-overrides")
+            self.assertTrue(parsed.has_overrides)
+            deps = resolve_modpack_dependencies(parsed)
+            self.assertEqual(deps.loader, expected_loader)
+            self.assertEqual(deps.loader_version, expected_ver)
+            self.assertEqual(deps.launchable, launchable)
+
+    def test_curseforge_manifest_security_rejections(self) -> None:
+        base_manifest = json.loads(self.fixture_manifest.read_text(encoding="utf-8"))
+
+        bad_overrides = dict(base_manifest, overrides="../escape")
+        with self.assertRaises(ContentError):
+            read_curseforge_manifest(self._make_cf_zip("bad1.zip", manifest=bad_overrides))
+
+        bad_type = dict(base_manifest, manifestType="otherType")
+        with self.assertRaises(ContentError):
+            read_curseforge_manifest(self._make_cf_zip("bad2.zip", manifest=bad_type))
+
+        bad_ver = dict(base_manifest, manifestVersion=2)
+        with self.assertRaises(ContentError):
+            read_curseforge_manifest(self._make_cf_zip("bad3.zip", manifest=bad_ver))
+
+        bad_files = dict(base_manifest, files=[{"projectID": -1, "fileID": 10}])
+        with self.assertRaises(ContentError):
+            read_curseforge_manifest(self._make_cf_zip("bad4.zip", manifest=bad_files))
+
+        zip_slip = self._make_cf_zip(
+            "bad5.zip",
+            extra_entries={"overrides/../../evil.txt": b"pwn"},
+        )
+        with self.assertRaises(ContentError):
+            read_curseforge_manifest(zip_slip)
+
+    def test_install_curseforge_pack_without_api_key_writes_manual_list(self) -> None:
+        archive = self._make_cf_zip()
+        outcome = install_modpack_archive(
+            archive,
+            self.root,
+            confirmed=True,
+            source=object(),
+            client=FakeClient(),
+            loader_installer=_fake_loader_installer("1.20.1-forge-47.4.0"),
+        )
+        self.assertTrue(outcome.launchable)
+        self.assertTrue(outcome.complete)
+        instance_dir = self.root / "versions" / outcome.version_id
+        self.assertTrue((instance_dir / "config" / "cf.toml").is_file())
+        self.assertTrue((instance_dir / f"{outcome.version_id}.json").is_file())
+        manual_file = instance_dir / CURSEFORGE_MANUAL_LIST_NAME
+        self.assertTrue(manual_file.is_file())
+        text = manual_file.read_text(encoding="utf-8")
+        self.assertIn("238222", text)
+        self.assertIn("5846880", text)
+        self.assertIn("https://www.curseforge.com/projects/238222/files/5846880", text)
+        self.assertEqual(len(outcome.manual_files), 2)
+        marker = json.loads(
+            (instance_dir / ".mc-launcher-modpack.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(marker["format"], MODPACK_FORMAT_CURSEFORGE)
+        self.assertEqual(marker["manual_files"], 2)
+
+    def test_install_curseforge_pack_with_api_key_resolves_and_filters_unsafe(
+        self,
+    ) -> None:
+        jar_bytes = b"valid-jei-jar"
+        jar_sha1 = hashlib.sha1(jar_bytes).hexdigest()
+        rp_bytes = b"valid-resourcepack-zip"
+        rp_sha1 = hashlib.sha1(rp_bytes).hexdigest()
+        jar_url = "https://edge.forgecdn.net/files/5846/880/jei-1.20.1.jar"
+        rp_url = "https://mediafilez.forgecdn.net/files/5550/001/textures.zip"
+
+        manifest = {
+            "minecraft": {
+                "version": "1.20.1",
+                "modLoaders": [{"id": "forge-47.4.0", "primary": True}],
+            },
+            "manifestType": "minecraftModpack",
+            "manifestVersion": 1,
+            "name": "CF Key Pack",
+            "version": "2.0.0",
+            "files": [
+                {"projectID": 100, "fileID": 1001, "required": True},
+                {"projectID": 200, "fileID": 2001, "required": True},
+                {"projectID": 300, "fileID": 3001, "required": True},
+                {"projectID": 400, "fileID": 4001, "required": True},
+                {"projectID": 500, "fileID": 5001, "required": True},
+                {"projectID": 600, "fileID": 6001, "required": True},
+                {"projectID": 700, "fileID": 7001, "required": True},
+            ],
+            "overrides": "overrides",
+        }
+        archive = self._make_cf_zip("cf-key.zip", manifest=manifest)
+        api_payload = {
+            "data": [
+                {
+                    "id": 1001,
+                    "modId": 100,
+                    "fileName": "jei-1.20.1.jar",
+                    "fileLength": len(jar_bytes),
+                    "downloadUrl": jar_url,
+                    "hashes": [{"value": jar_sha1, "algo": 1}],
+                },
+                {
+                    "id": 2001,
+                    "modId": 200,
+                    "fileName": "textures.zip",
+                    "fileLength": len(rp_bytes),
+                    "downloadUrl": rp_url,
+                    "hashes": [{"value": rp_sha1, "algo": 1}],
+                },
+                {
+                    "id": 3001,
+                    "modId": 300,
+                    "fileName": "opted-out.jar",
+                    "fileLength": 10,
+                    "downloadUrl": None,
+                    "hashes": [{"value": "a" * 40, "algo": 1}],
+                },
+                {
+                    "id": 4001,
+                    "modId": 400,
+                    "fileName": "evil-host.jar",
+                    "fileLength": 10,
+                    "downloadUrl": "https://evil.example/evil-host.jar",
+                    "hashes": [{"value": "b" * 40, "algo": 1}],
+                },
+                {
+                    "id": 5001,
+                    "modId": 500,
+                    "fileName": "payload.exe",
+                    "fileLength": 10,
+                    "downloadUrl": "https://edge.forgecdn.net/files/5/1/payload.exe",
+                    "hashes": [{"value": "c" * 40, "algo": 1}],
+                },
+                {
+                    "id": 6001,
+                    "modId": 999999,
+                    "fileName": "wrong-mod.jar",
+                    "fileLength": 10,
+                    "downloadUrl": "https://edge.forgecdn.net/files/6/1/wrong-mod.jar",
+                    "hashes": [{"value": "d" * 40, "algo": 1}],
+                },
+                {
+                    "id": 7001,
+                    "modId": 700,
+                    "fileName": "no-hash.jar",
+                    "fileLength": 10,
+                    "downloadUrl": "https://edge.forgecdn.net/files/7/1/no-hash.jar",
+                    "hashes": [],
+                },
+            ]
+        }
+        client = _FakeCurseForgeClient(
+            post_responses={
+                "https://api.curseforge.com/v1/mods/files": json.dumps(
+                    api_payload
+                ).encode("utf-8")
+            },
+            downloads={jar_url: jar_bytes, rp_url: rp_bytes},
+        )
+        cf_source = CurseForgeSource(api_key="test-fake-key", client=client)
+        outcome = install_modpack_archive(
+            archive,
+            self.root,
+            confirmed=True,
+            source=object(),
+            client=client,
+            curseforge_source=cf_source,
+            loader_installer=_fake_loader_installer("1.20.1-forge-47.4.0"),
+        )
+        self.assertTrue(outcome.launchable)
+        self.assertEqual(outcome.downloaded_files, 2)
+        instance_dir = self.root / "versions" / outcome.version_id
+        self.assertEqual((instance_dir / "mods" / "jei-1.20.1.jar").read_bytes(), jar_bytes)
+        self.assertEqual(
+            (instance_dir / "resourcepacks" / "textures.zip").read_bytes(), rp_bytes
+        )
+        self.assertFalse((instance_dir / "mods" / "payload.exe").exists())
+        self.assertEqual(len(outcome.manual_files), 5)
+        manual_text = (instance_dir / CURSEFORGE_MANUAL_LIST_NAME).read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("opted-out.jar", manual_text)
+        self.assertIn("evil-host.jar", manual_text)
+        self.assertIn("payload.exe", manual_text)
+        self.assertIn("projectID=600 fileID=6001", manual_text)
+        self.assertIn("999999", manual_text)
+        self.assertIn("no-hash.jar", manual_text)
+
+        # Repairing a clean 1-mod pack removes any stale manual list
+        clean_manifest = dict(
+            manifest,
+            files=[{"projectID": 100, "fileID": 1001, "required": True}],
+        )
+        clean_archive = self._make_cf_zip("cf-clean.zip", manifest=clean_manifest)
+        outcome2 = install_modpack_archive(
+            clean_archive,
+            self.root,
+            overwrite=True,
+            confirmed=True,
+            source=object(),
+            client=client,
+            curseforge_source=cf_source,
+            loader_installer=_fake_loader_installer("1.20.1-forge-47.4.0"),
+        )
+        self.assertEqual(outcome2.manual_files, [])
+        self.assertFalse((instance_dir / CURSEFORGE_MANUAL_LIST_NAME).exists())
+
+    def test_format_instance_plan_and_cli_dry_run_for_curseforge_zip(self) -> None:
+        import contextlib
+        import io
+        from mc_launcher import launcher as cli
+
+        archive = self._make_cf_zip()
+        index = read_modpack_archive(archive)
+        plan = build_instance_plan(index, self.root)
+        formatted = format_instance_plan(plan)
+        self.assertIn("CurseForge manifest.json", formatted)
+        self.assertIn("2 个", formatted)
+
+        args = cli._build_parser().parse_args(
+            [
+                "--game-dir",
+                str(self.root),
+                "--modpack-archive",
+                str(archive),
+                "--dry-run",
+            ]
+        )
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = cli._install_modpack_archive(args)
+        self.assertEqual(code, 0)
+        self.assertIn("CurseForge manifest.json", buf.getvalue())
+        self.assertFalse(self.root.exists())
 
 
 if __name__ == "__main__":

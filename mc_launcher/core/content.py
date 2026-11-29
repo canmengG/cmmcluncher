@@ -89,6 +89,11 @@ SIDECAR_NAME = ".mc-launcher-content.json"
 SIDECAR_SCHEMA = 1
 MODPACK_MARKER_NAME = ".mc-launcher-modpack.json"
 MODPACK_MARKER_SCHEMA = 1
+MODPACK_FORMAT_MODRINTH = "modrinth"
+MODPACK_FORMAT_CURSEFORGE = "curseforge"
+CURSEFORGE_MANUAL_LIST_NAME = "curseforge-manual-downloads.txt"
+CURSEFORGE_MANIFEST_BATCH = 200
+CURSEFORGE_MANIFEST_EXTENSIONS = (".jar", ".zip")
 
 USER_AGENT = f"MinecraftLauncher/{APP_VERSION} (local; +https)"
 
@@ -375,6 +380,17 @@ class ModpackFile:
         return self.env_client not in ("unsupported",)
 
 
+@dataclass(frozen=True)
+class CurseForgeManifestFile:
+    project_id: int
+    file_id: int
+    required: bool = True
+
+    @property
+    def manual_url(self) -> str:
+        return f"https://www.curseforge.com/projects/{self.project_id}/files/{self.file_id}"
+
+
 @dataclass
 class ModpackIndex:
     archive: Path
@@ -385,6 +401,9 @@ class ModpackIndex:
     files: list[ModpackFile]
     has_overrides: bool = False
     has_client_overrides: bool = False
+    format: str = MODPACK_FORMAT_MODRINTH
+    overrides_dir: str = "overrides"
+    curseforge_files: list[CurseForgeManifestFile] = field(default_factory=list)
 
     @property
     def minecraft_version(self) -> str:
@@ -401,7 +420,15 @@ class ModpackIndex:
         ):
             if self.dependencies.get(key):
                 parts.append(f"{label} {self.dependencies[key]}")
+        if not parts and self.dependencies.get("unknown-loader"):
+            return str(self.dependencies["unknown-loader"])
         return " / ".join(parts) if parts else "未声明加载器"
+
+    @property
+    def format_label(self) -> str:
+        if self.format == MODPACK_FORMAT_CURSEFORGE:
+            return "CurseForge manifest.json"
+        return "Modrinth .mrpack"
 
 
 @dataclass(frozen=True)
@@ -433,6 +460,7 @@ class ModpackOutcome:
     version_id: str = ""
     launchable: bool = False
     loader_label: str = ""
+    manual_files: list[str] = field(default_factory=list)
 
     @property
     def message(self) -> str:
@@ -443,6 +471,11 @@ class ModpackOutcome:
             f"下载 {self.downloaded_files} 个文件 / "
             f"{human_size(self.downloaded_bytes)}，跳过 {self.skipped_files} 个",
         ]
+        if self.manual_files:
+            lines.append(
+                f"需手动处理：{len(self.manual_files)} 个 CurseForge 条目"
+                f"（清单已写入 {CURSEFORGE_MANUAL_LIST_NAME}）"
+            )
         if self.launchable and self.version_id:
             lines.append(f"可启动版本：{self.version_id}")
         else:
@@ -1242,6 +1275,160 @@ class CurseForgeSource(ContentSource):
             raise ContentError(f"CurseForge 返回的内容不是有效 JSON：{exc}") from exc
         return data
 
+    def _post_json(
+        self,
+        path: str,
+        body: dict[str, Any],
+    ) -> Any:
+        self._require_key()
+        url = CURSEFORGE_API + path
+        try:
+            status, payload = self.client.post_json(
+                url,
+                body,
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": USER_AGENT,
+                    "x-api-key": self.api_key,
+                },
+            )
+        except DownloadError as exc:
+            text = str(exc)
+            if "HTTP 403" in text:
+                raise ContentError(
+                    "CurseForge 拒绝了请求（HTTP 403）。请检查 API Key 是否正确、"
+                    "是否已启用 CurseForge API 访问。"
+                ) from exc
+            if "HTTP 429" in text:
+                raise ContentError("CurseForge 请求过于频繁（429），请稍后再试。") from exc
+            raise ContentError(f"无法访问 CurseForge：{text}") from exc
+        if status == 403:
+            raise ContentError(
+                "CurseForge 拒绝了请求（HTTP 403）。请检查 API Key 是否正确、"
+                "是否已启用 CurseForge API 访问。"
+            )
+        if status == 429:
+            raise ContentError("CurseForge 请求过于频繁（429），请稍后再试。")
+        if status < 200 or status >= 300:
+            raise ContentError(f"CurseForge 接口返回 HTTP {status}。")
+        if len(payload) > MAX_JSON_BYTES:
+            raise ContentError("CurseForge 响应体过大，已拒绝。")
+        try:
+            data = json.loads(payload)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ContentError(f"CurseForge 返回的内容不是有效 JSON：{exc}") from exc
+        return data
+
+    def resolve_manifest_files(
+        self,
+        entries: Sequence[CurseForgeManifestFile],
+    ) -> tuple[list[ModpackFile], list[str]]:
+        """Resolve CurseForge ``manifest.json`` entries via ``POST /mods/files``.
+
+        Only files with an allowlisted HTTPS ``downloadUrl``, a SHA-1 hash and
+        a safe ``.jar``/``.zip`` filename are returned for automatic download.
+        Files opted out of third-party distribution (``downloadUrl=null``),
+        missing hashes or missing from the API are returned in ``manual_notes``
+        with their CurseForge web links instead of failing silently or
+        bypassing security checks.
+        """
+        self._require_key()
+        ordered = list(entries)
+        if not ordered:
+            return [], []
+
+        by_file_id: dict[int, dict[str, Any]] = {}
+        unique_ids: list[int] = []
+        seen_ids: set[int] = set()
+        for entry in ordered:
+            if entry.file_id not in seen_ids:
+                seen_ids.add(entry.file_id)
+                unique_ids.append(entry.file_id)
+
+        for start in range(0, len(unique_ids), CURSEFORGE_MANIFEST_BATCH):
+            batch = unique_ids[start : start + CURSEFORGE_MANIFEST_BATCH]
+            data = self._post_json("/mods/files", {"fileIds": batch})
+            if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+                raise ContentError("CurseForge 批量文件响应格式错误。")
+            for raw in data["data"]:
+                if not isinstance(raw, dict):
+                    continue
+                raw_id = _optional_int(raw.get("id"), default=0, maximum=2**63 - 1)
+                if raw_id > 0:
+                    by_file_id[raw_id] = raw
+
+        resolved: list[ModpackFile] = []
+        manual_notes: list[str] = []
+        for entry in ordered:
+            raw = by_file_id.get(entry.file_id)
+            if raw is None:
+                manual_notes.append(
+                    f"projectID={entry.project_id} fileID={entry.file_id}：未在 CurseForge 找到文件 | {entry.manual_url}"
+                )
+                continue
+            raw_mod_id = _optional_int(raw.get("modId"), default=0, maximum=2**63 - 1)
+            if raw_mod_id and raw_mod_id != entry.project_id:
+                manual_notes.append(
+                    f"projectID={entry.project_id} fileID={entry.file_id}：返回的项目 ID（{raw_mod_id}）不匹配，已拒绝 | {entry.manual_url}"
+                )
+                continue
+            raw_name = _optional_text(raw.get("fileName"), maximum=200)
+            try:
+                safe_name = safe_component(
+                    raw_name, what="CurseForge 文件名", max_length=MAX_FILENAME_LENGTH
+                )
+            except VersionError:
+                manual_notes.append(
+                    f"projectID={entry.project_id} fileID={entry.file_id}：文件名不安全（{raw_name!r}） | {entry.manual_url}"
+                )
+                continue
+            lower_name = safe_name.lower()
+            if not any(lower_name.endswith(ext) for ext in CURSEFORGE_MANIFEST_EXTENSIONS):
+                manual_notes.append(
+                    f"{safe_name}（projectID={entry.project_id} fileID={entry.file_id}）：不支持的扩展名，已拒绝自动下载 | {entry.manual_url}"
+                )
+                continue
+            download_url = raw.get("downloadUrl")
+            if not isinstance(download_url, str) or not download_url.strip():
+                manual_notes.append(
+                    f"{safe_name}（projectID={entry.project_id} fileID={entry.file_id}）：作者禁止第三方自动下载 | {entry.manual_url}"
+                )
+                continue
+            try:
+                validated_url = _validate_content_url(
+                    download_url.strip(), what="CurseForge 整合包文件地址"
+                )
+            except ContentError as exc:
+                manual_notes.append(
+                    f"{safe_name}（projectID={entry.project_id} fileID={entry.file_id}）：{exc} | {entry.manual_url}"
+                )
+                continue
+            hashes = raw.get("hashes") if isinstance(raw.get("hashes"), list) else []
+            sha1 = ""
+            for item in hashes:
+                if isinstance(item, dict) and item.get("algo") == 1:
+                    sha1 = _sha1_or_empty(item.get("value"))
+                    break
+            if not sha1:
+                manual_notes.append(
+                    f"{safe_name}（projectID={entry.project_id} fileID={entry.file_id}）：缺少 SHA-1，已拒绝自动下载 | {entry.manual_url}"
+                )
+                continue
+            target_folder = "mods" if lower_name.endswith(".jar") else "resourcepacks"
+            resolved.append(
+                ModpackFile(
+                    path=Path(target_folder) / safe_name,
+                    urls=(validated_url,),
+                    sha1=sha1,
+                    size=_optional_int(
+                        raw.get("fileLength"), maximum=MAX_CONTENT_FILE_BYTES
+                    ),
+                    env_client="required" if entry.required else "optional",
+                    env_server="required" if entry.required else "optional",
+                )
+            )
+        return resolved, manual_notes
+
     def _loader_id(self, loader: str) -> int:
         return CURSEFORGE_LOADER_IDS.get((loader or "").strip().lower(), 0)
 
@@ -2012,17 +2199,27 @@ def extract_zip_prefix(
     return written
 
 
-def read_mrpack(archive_path: Path) -> ModpackIndex:
-    """Parse and validate ``modrinth.index.json`` from a ``.mrpack``."""
-    archive_path = Path(archive_path)
-    infos = validate_zip_archive(archive_path)
-    names = {info.filename: info for info in infos}
-    index_info = names.get("modrinth.index.json")
-    if index_info is None:
-        raise ContentError(
-            "不是 Modrinth 整合包：缺少 modrinth.index.json。\n"
-            "CurseForge 整合包使用 manifest.json，本版本尚未适配。"
-        )
+def _parse_curseforge_loader(loader_id: str) -> tuple[str, str]:
+    clean = loader_id.strip()
+    lower = clean.lower()
+    for prefix, dep_key in (
+        ("forge-", "forge"),
+        ("fabric-", "fabric-loader"),
+        ("neoforge-", "neoforge"),
+        ("quilt-", "quilt-loader"),
+    ):
+        if lower.startswith(prefix):
+            version = clean[len(prefix) :].strip()
+            if version:
+                return dep_key, version
+    return "unknown-loader", clean
+
+
+def _read_modrinth_index_from_zip(
+    archive_path: Path,
+    infos: list[zipfile.ZipInfo],
+    index_info: zipfile.ZipInfo,
+) -> ModpackIndex:
     if index_info.file_size > MAX_MRPACK_INDEX_BYTES:
         raise ContentError("整合包索引文件过大，已拒绝。")
     try:
@@ -2111,7 +2308,145 @@ def read_mrpack(archive_path: Path) -> ModpackIndex:
         files=files,
         has_overrides=has_overrides,
         has_client_overrides=has_client_overrides,
+        format=MODPACK_FORMAT_MODRINTH,
+        overrides_dir="overrides",
     )
+
+
+def _read_curseforge_manifest_from_zip(
+    archive_path: Path,
+    infos: list[zipfile.ZipInfo],
+    manifest_info: zipfile.ZipInfo,
+) -> ModpackIndex:
+    if manifest_info.file_size > MAX_MRPACK_INDEX_BYTES:
+        raise ContentError("CurseForge manifest.json 过大，已拒绝。")
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            payload = archive.read(manifest_info)
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise ContentError(f"无法读取 manifest.json：{exc}") from exc
+    try:
+        data = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ContentError(f"manifest.json 不是有效 JSON：{exc}") from exc
+    if not isinstance(data, dict):
+        raise ContentError("manifest.json 根节点不是对象。")
+    manifest_type = _optional_text(data.get("manifestType"), maximum=60)
+    if manifest_type and manifest_type != "minecraftModpack":
+        raise ContentError(f"不支持的 CurseForge 清单类型：{manifest_type}")
+    manifest_version = _optional_int(data.get("manifestVersion"), default=1)
+    if manifest_version != 1:
+        raise ContentError(f"不支持的 CurseForge 清单版本：{manifest_version}")
+    mc_block = data.get("minecraft")
+    if not isinstance(mc_block, dict):
+        raise ContentError("manifest.json 缺少 minecraft 字段。")
+    mc_version = _optional_text(mc_block.get("version"), maximum=120)
+    if not mc_version:
+        raise ContentError("manifest.json 缺少 minecraft.version。")
+
+    dependencies: dict[str, str] = {"minecraft": mc_version}
+    raw_loaders = mc_block.get("modLoaders")
+    if isinstance(raw_loaders, list) and raw_loaders:
+        chosen_id = ""
+        for item in raw_loaders:
+            if isinstance(item, dict) and item.get("primary"):
+                candidate = _optional_text(item.get("id"), maximum=120)
+                if candidate:
+                    chosen_id = candidate
+                    break
+        if not chosen_id:
+            for item in raw_loaders:
+                if isinstance(item, dict):
+                    candidate = _optional_text(item.get("id"), maximum=120)
+                    if candidate:
+                        chosen_id = candidate
+                        break
+        if chosen_id:
+            dep_key, dep_val = _parse_curseforge_loader(chosen_id)
+            dependencies[dep_key] = dep_val
+
+    raw_overrides = data.get("overrides")
+    if raw_overrides is None or (isinstance(raw_overrides, str) and not raw_overrides.strip()):
+        overrides_dir = "overrides"
+    elif isinstance(raw_overrides, str):
+        overrides_dir = _safe_rel(raw_overrides.strip("/\\"), what="整合包覆盖目录").as_posix()
+    else:
+        raise ContentError("manifest.json 中的 overrides 字段无效。")
+
+    raw_files = data.get("files")
+    if raw_files is None:
+        raw_files = []
+    if not isinstance(raw_files, list):
+        raise ContentError("manifest.json 中的 files 字段不是列表。")
+    if len(raw_files) > MAX_MRPACK_FILES:
+        raise ContentError("整合包文件数量过多，已拒绝。")
+    cf_files: list[CurseForgeManifestFile] = []
+    for raw in raw_files:
+        if not isinstance(raw, dict):
+            continue
+        project_id = _optional_int(raw.get("projectID"), default=0, maximum=2**63 - 1)
+        file_id = _optional_int(raw.get("fileID"), default=0, maximum=2**63 - 1)
+        if project_id <= 0 or file_id <= 0:
+            raise ContentError("manifest.json 包含无效的 projectID 或 fileID。")
+        cf_files.append(
+            CurseForgeManifestFile(
+                project_id=project_id,
+                file_id=file_id,
+                required=bool(raw.get("required", True)),
+            )
+        )
+
+    name = _optional_text(data.get("name"), maximum=200) or archive_path.stem
+    version_id = _optional_text(data.get("version"), maximum=120) or "1"
+    prefix = overrides_dir + "/"
+    has_overrides = any(
+        info.filename.startswith(prefix) for info in infos if not info.is_dir()
+    )
+    return ModpackIndex(
+        archive=archive_path,
+        format_version=manifest_version,
+        name=name,
+        version_id=version_id,
+        dependencies=dependencies,
+        files=[],
+        has_overrides=has_overrides,
+        has_client_overrides=False,
+        format=MODPACK_FORMAT_CURSEFORGE,
+        overrides_dir=overrides_dir,
+        curseforge_files=cf_files,
+    )
+
+
+def read_curseforge_manifest(archive_path: Path) -> ModpackIndex:
+    """Parse and validate CurseForge ``manifest.json`` from a local ZIP."""
+    archive_path = Path(archive_path)
+    infos = validate_zip_archive(archive_path)
+    names = {info.filename: info for info in infos}
+    manifest_info = names.get("manifest.json")
+    if manifest_info is None:
+        raise ContentError("不是 CurseForge 整合包：缺少 manifest.json。")
+    return _read_curseforge_manifest_from_zip(archive_path, infos, manifest_info)
+
+
+def read_modpack_archive(archive_path: Path) -> ModpackIndex:
+    """Parse a Modrinth (``.mrpack``) or CurseForge (``manifest.json``) archive."""
+    archive_path = Path(archive_path)
+    infos = validate_zip_archive(archive_path)
+    names = {info.filename: info for info in infos}
+    mr_info = names.get("modrinth.index.json")
+    if mr_info is not None:
+        return _read_modrinth_index_from_zip(archive_path, infos, mr_info)
+    cf_info = names.get("manifest.json")
+    if cf_info is not None:
+        return _read_curseforge_manifest_from_zip(archive_path, infos, cf_info)
+    raise ContentError(
+        "不是受支持的整合包：缺少 modrinth.index.json（Modrinth）或 manifest.json（CurseForge）。"
+    )
+
+
+def read_mrpack(archive_path: Path) -> ModpackIndex:
+    """Parse a supported modpack archive (Modrinth ``.mrpack`` or CurseForge ZIP)."""
+    return read_modpack_archive(archive_path)
 
 
 def content_instance_name(slug: str, version_id: str) -> str:
@@ -2196,6 +2531,7 @@ def write_modpack_marker(plan: ModpackPlan, outcome: ModpackOutcome) -> None:
     index = plan.index
     marker_payload = {
         "schema": MODPACK_MARKER_SCHEMA,
+        "format": index.format,
         "name": index.name,
         "version_id": index.version_id,
         "dependencies": index.dependencies,
@@ -2208,6 +2544,8 @@ def write_modpack_marker(plan: ModpackPlan, outcome: ModpackOutcome) -> None:
             }
             for item in index.files
         ],
+        "curseforge_file_count": len(index.curseforge_files),
+        "manual_files": len(outcome.manual_files),
         "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "complete": outcome.complete,
         "launchable": bool(plan.launchable and outcome.complete),
@@ -2224,6 +2562,36 @@ def write_modpack_marker(plan: ModpackPlan, outcome: ModpackOutcome) -> None:
         outcome.warnings.append(f"无法写入整合包安装记录：{exc}")
 
 
+def _write_curseforge_manual_list(
+    instance_dir: Path,
+    index: ModpackIndex,
+    notes: Sequence[str],
+    *,
+    missing_key: bool = False,
+) -> Path | None:
+    path = instance_dir / CURSEFORGE_MANUAL_LIST_NAME
+    if not notes:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+    header = [
+        f"# CurseForge 整合包手动下载清单：{index.name} {index.version_id}",
+        f"# 实例目录：{instance_dir}",
+        (
+            "# 原因：当前未配置 CurseForge API Key。配置 Key 后再次安装该压缩包可自动补齐，"
+            "或打开下方链接手动下载 .jar 放入实例 mods/ 目录。"
+            if missing_key
+            else "# 原因：以下条目由作者禁止第三方自动下载、缺少 SHA-1 或未在 CurseForge API 返回，"
+            "请打开链接手动下载并放入实例 mods/（资源包放入 resourcepacks/）目录。"
+        ),
+        "",
+    ]
+    path.write_text("\n".join(header + list(notes)) + "\n", encoding="utf-8")
+    return path
+
+
 def install_modpack(
     plan: ModpackPlan,
     *,
@@ -2234,8 +2602,10 @@ def install_modpack(
     confirmed: bool = False,
     logger: Callable[[str], None] | None = None,
     write_marker: bool = True,
+    curseforge_source: CurseForgeSource | None = None,
+    curseforge_api_key: str = "",
 ) -> ModpackOutcome:
-    """Install a parsed ``.mrpack``'s content into an instance directory.
+    """Install a parsed modpack (``.mrpack`` or CurseForge ZIP) into an instance.
 
     The low-level installer only writes overrides/files and the marker.  A
     launchable instance is orchestrated by :mod:`mc_launcher.core.modpack`,
@@ -2270,11 +2640,55 @@ def install_modpack(
     except OSError as exc:
         raise ContentError(f"无法创建整合包实例目录：{instance_dir}\n{exc}") from exc
 
-    total_bytes = sum(item.size or 0 for item in index.files if item.client_supported)
+    files_to_install: list[ModpackFile] = list(index.files)
+    manual_notes: list[str] = []
+    missing_cf_key = False
+    if index.format == MODPACK_FORMAT_CURSEFORGE and index.curseforge_files:
+        cf_source = curseforge_source
+        if cf_source is None and curseforge_api_key.strip():
+            cf_source = CurseForgeSource(
+                api_key=curseforge_api_key.strip(),
+                client=http,
+                logger=log,
+            )
+        if cf_source is not None and cf_source.enabled():
+            log(
+                f"正在通过 CurseForge API 解析 {len(index.curseforge_files)} 个整合包文件…"
+            )
+            resolved_cf, manual_notes = cf_source.resolve_manifest_files(
+                index.curseforge_files
+            )
+            files_to_install.extend(resolved_cf)
+            if manual_notes:
+                outcome.warnings.append(
+                    f"有 {len(manual_notes)} 个 CurseForge 条目无法自动下载（详见 {CURSEFORGE_MANUAL_LIST_NAME}）。"
+                )
+        else:
+            missing_cf_key = True
+            manual_notes = [
+                f"projectID={entry.project_id} fileID={entry.file_id}"
+                f"（{'必需' if entry.required else '可选'}） | {entry.manual_url}"
+                for entry in index.curseforge_files
+            ]
+            outcome.warnings.append(
+                f"未配置 CurseForge API Key，已跳过自动解析 {len(manual_notes)} 个模组条目，"
+                f"手动下载清单已写入 {CURSEFORGE_MANUAL_LIST_NAME}。"
+            )
+            log(outcome.warnings[-1])
+
+    outcome.manual_files = list(manual_notes)
+    try:
+        _write_curseforge_manual_list(
+            instance_dir, index, manual_notes, missing_key=missing_cf_key
+        )
+    except OSError as exc:
+        outcome.warnings.append(f"无法写入手动下载清单：{exc}")
+
+    total_bytes = sum(item.size or 0 for item in files_to_install if item.client_supported)
     state = ContentProgress(
         phase="安装整合包",
         total=total_bytes,
-        files_total=len([item for item in index.files if item.client_supported]),
+        files_total=len([item for item in files_to_install if item.client_supported]),
     )
     last_emit = 0.0
 
@@ -2301,8 +2715,9 @@ def install_modpack(
             pass
 
     emit(force=True)
+    overrides_prefix = index.overrides_dir or "overrides"
     for prefix, enabled in (
-        ("overrides", index.has_overrides),
+        (overrides_prefix, index.has_overrides),
         ("client-overrides", index.has_client_overrides),
     ):
         if not enabled:
@@ -2322,7 +2737,7 @@ def install_modpack(
     failures: list[str] = []
     downloaded_paths: list[Path] = []
     completed_bytes = 0
-    for item in index.files:
+    for item in files_to_install:
         if cancel is not None and cancel.is_set():
             raise CancelledError("安装已取消。")
         if not item.client_supported:

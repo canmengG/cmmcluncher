@@ -1,6 +1,6 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-11-29 17:48（Asia/Shanghai）
+- **更新时间**：2026-11-29 18:04（Asia/Shanghai）
 - **交接版本**：0.7.0 发布包（微软登录 / CI + 0.6.3 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
 - **交接对象**：用户决策 / Antigravity 执行 / DeepSeek 评估与评审（三方圆桌，见 §0.6）
 - **当前模式**：单代理 A（2026-11-29 起）
@@ -44,7 +44,7 @@
 5. 内容下载基线：`py .\launcher.py --content-search jei --content-type mod --content-game-version 1.20.1 --content-loader fabric --content-limit 3`，以及 `--content-install jei ... --dry-run`。
 6. 整合包基线：`py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --modpack-archive build\live-cache\fabulously-optimized.mrpack --dry-run`（缓存不存在则跳过）。
 7. 微软登录基线：`py .\launcher.py --account-info`；已登录时显示正版档案与令牌状态。重新登录用 `--login-microsoft --ms-client-id <id>`（allowlist 已于 2026-11-03 生效）。完整登录后跑 `--dry-run`，确认 `account: microsoft` 且 `--accessToken` 为 `<redacted>`。
-8. 下一阶段建议优先级：Java lzma（可选）→ Linux/macOS → CurseForge `manifest.json` → Forge 旧版本/Java 8 实网 → NeoForge/Quilt 整合包实网安装（下载队列持久化已在分支 `solo/queue-persistence` 实现，待合并与发版）；0.6.3 的剩余限制见 §5.16，0.7.0 验收记录见 §6.15，本轮记录见 §6.17。
+8. 下一阶段建议优先级：Java lzma（可选）→ Linux/macOS → Forge 旧版本/Java 8 实网 → NeoForge/Quilt 整合包实网安装（下载队列持久化已合并 `main` `6700c70`；CurseForge `manifest.json` 本地导入已在分支 `solo/curseforge-modpack` 实现并离线测试通过，待合并与发版，真实 CurseForge API Key 实网验收仍待提供 Key）；0.6.3 的剩余限制见 §5.16，0.7.0 验收记录见 §6.15，本轮记录见 §6.17–§6.18。
 9. 结束前按 §0.1.1 写交接；若打包发布，更新 README、process、release zip 与 SHA-256。
 10. 收尾时按 §0.5/§0.6 关闭任务（DSH 清空任务列表；Antigravity 完成/归档任务），确认没有残留的“进行中”任务。
 
@@ -973,7 +973,8 @@ Forge 1.12.2 等旧版本需要 Java 8 和旧 installer；当前逻辑会按版�
 - [x] 2026-10-31 提交 Mojang Minecraft AppID 审核
 - [x] 审批通过后完成微软实网登录，并以正版账户启动 1.20.1 并加入正版验证服务器
 - [x] 登录验收通过后打包 0.7.0、更新 SHA-256/exe 冒烟与截图
-- [x] 下载队列持久化与重启恢复（分支 `solo/queue-persistence`，231 测试通过，待用户评审/合并与发版打包）
+- [x] 下载队列持久化与重启恢复（已合并 `main` `6700c70`，231 测试通过）
+- [x] CurseForge `manifest.json` 本地整合包导入支持（分支 `solo/curseforge-modpack`，236 测试通过，待用户评审/合并与发版打包；无真实 Key 实网验收）
 
 ### 6.2 0.5.x 实施结果（0.5.0 → 0.5.3）
 
@@ -1476,6 +1477,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
   1. 用户评审 `git diff main...solo/queue-persistence` 并决定是否合并到 `main`；
   2. 如合并后准备发版（例如 `0.7.1` / `0.8.0`），需升 `APP_VERSION`、`build.ps1` 重打包（使包内 README 与仓库一致）、更新 SHA-256 与 exe 冒烟；
   3. 后续候选阶段：Java `lzma` 压缩下载（带 raw 回退）、CurseForge `manifest.json` 本地整合包导入、Linux/macOS 或 Forge 旧版本/Java 8 实网。
+
+---
+
+### 6.18 CurseForge `manifest.json` 本地整合包导入支持（2026-11-29，分支 `solo/curseforge-modpack`）
+
+- **模式与基线**：单代理 A（Antigravity 独立）；先将 `solo/queue-persistence` 快进合并到 `main`（`6700c70`）并推送 `origin/main`，随后从 `main` 开分支 `solo/curseforge-modpack`。当前 `APP_VERSION` 保持 `0.7.0`，未重打包。
+- **核心改动**：
+  - `mc_launcher/core/content.py`：新增 `CurseForgeManifestFile`、`read_curseforge_manifest()`、`read_modpack_archive()`（`read_mrpack()` 兼容代理），支持识别 CurseForge `manifest.json`（校验 `manifestType=minecraftModpack`、`manifestVersion=1`、`minecraft.version`、`modLoaders` 映射 Forge/Fabric/NeoForge/Quilt 及未知加载器兜底、自定义 `overrides` 目录名路径穿越校验、正整数 `projectID`/`fileID` 校验）。
+  - `mc_launcher/core/content.py`：`CurseForgeSource` 新增 `_post_json()` 与 `resolve_manifest_files()`（批量 `POST /v1/mods/files`，按 200 分批；校验 `modId==projectID`、HTTPS + `CONTENT_HOSTS`、SHA-1、`safe_component` 与 `.jar`/`.zip` 扩展名；`.jar` 放 `mods/`，`.zip` 放 `resourcepacks/`；对 `downloadUrl=null`、缺失 SHA-1、非法主机/扩展名或未返回条目拒绝自动下载并写入手动清单）；`install_modpack()` 按 `index.overrides_dir` 解压覆盖文件，有 Key 时下载允许文件，无 Key 或存在受限文件时生成 `<实例>/curseforge-manual-downloads.txt`（重装补齐后自动清理），marker 记录 `format` 与 `manual_files`。
+  - `mc_launcher/core/modpack.py`：`resolve_modpack_dependencies()` 对未知加载器返回 `launchable=False` 与明确提示；`install_instance()` / `install_modpack_archive()` 透传 `curseforge_api_key` / `curseforge_source`；`format_instance_plan()` 显示整合包格式与 CurseForge 条目数。
+  - `mc_launcher/launcher.py` / `mc_launcher/content_tab.py` / `mc_launcher/app.py`：CLI `--modpack-archive`（含 `--dry-run` 与 `--curseforge-key`）、UI“从压缩包安装…”和队列本地整合包任务均接入 `curseforge_api_key`（运行时从本机 `config.json` 读取，不写入 `queue.json`）。
+  - `tests/fixtures/content/curseforge_manifest.json` 与 `tests/test_modpack.py`：新增 fixture 与 5 个单元测试，覆盖加载器映射与自定义 `overrides`、安全拒绝（路径穿越/非法类型与版本/zip-slip）、无 Key 安装与手动清单、有 Key 批量解析与 5 类不安全/受限条目过滤 + 补齐清理、以及 `format_instance_plan` 与 CLI `--dry-run`。
+  - `README.md` / `process.md`：同步文档与边界说明（明确标注无真实 CurseForge API Key 的完整实网验收）。
+- **验证**：
+  - `py -m unittest tests.test_modpack -v`：22 通过；
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1`（含 `py -m unittest discover -v` 与 `py -m compileall -q mc_launcher tests`）：**236 个测试全部通过**（231 + 新增 5），字节码编译通过。
+- **下一步**：
+  1. 用户评审 `git diff main...solo/curseforge-modpack` 并决定是否合并到 `main`；
+  2. 决定是否现在发版（例如 `0.8.0`：升 `APP_VERSION`、跑 `build.ps1` 重打包同步包内 README、更新 SHA-256 与 exe 冒烟），或继续下一个功能阶段（如 Java `lzma` 压缩下载）后统一发版。
 
 ---
 
