@@ -14,4 +14,9 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "== Byte-compile ==" -ForegroundColor Cyan
 py -m compileall -q mc_launcher tests
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+& (Join-Path $PSScriptRoot "scripts\preflight.ps1")
 exit $LASTEXITCODE
