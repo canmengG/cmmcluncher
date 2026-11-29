@@ -105,6 +105,35 @@
 
 纪律：同一文件同一时间只允许一个代理写；一次只评审一个任务；任务卡不写真实密钥/账户；有争议以测试与文档为准。
 
+### 0.6.1 角色分配（每个任务可覆盖）
+
+| 角色 | 职责 | 写权限 |
+|---|---|---|
+| Planner | 需求评估、拆任务、写验收命令 | 任务卡 |
+| Implementer | 改代码、跑测试、提交 `collab/<id>` | 代码 |
+| Reviewer | 按任务卡评审 diff、跑测试、写评审 | 评审文件 |
+| Approver | 合并、发布 | 用户 |
+
+预设（写在任务卡 `模式` 字段）：
+
+| 预设 | Planner | Implementer | Reviewer |
+|---|---|---|---|
+| 标准（默认） | DeepSeek | Antigravity | DeepSeek |
+| 反转 | Antigravity | DeepSeek | Antigravity |
+| 并行 | 各自规划 | 各做一个子任务 | 交叉评审 |
+
+任务卡头部字段（可覆盖预设）：
+
+```markdown
+- 模式：协作
+- 规划：DeepSeek
+- 实现：Antigravity
+- 评审：DeepSeek
+- 合并：用户
+```
+
+约束：同一任务只有一个 Implementer；Reviewer 只写 `collab/reviews/<id>.md`、不改代码；合并/发布由用户确认；高风险改动（认证/下载/发布）至少一次独立评审。
+
 ### 0.7 运行模式：协作 / 单代理（2026-11-29）
 
 | 模式 | 谁执行 | 适用 | 用 `collab/` 任务卡 |

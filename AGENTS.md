@@ -43,15 +43,15 @@ py .\launcher.py --version
 ## Antigravity 工作流
 
 1. 打开 `F:\project\mclunch`；需要打包时把解释器选为 `.venv\Scripts\python.exe`。
-2. 先读任务卡 `collab/tasks/<id>.md`（由 DeepSeek 评估后生成）；没有任务卡先不要改实现代码。
+2. 先读任务卡 `collab/tasks/<id>.md`（由任务卡指定的 Planner 生成，默认 DeepSeek）；没有任务卡先不要改实现代码。
 3. 从 `main` 开分支 `collab/<id>`；一次只做一个可评审的增量，先出计划（Agent Manager 的
    任务/计划产物），再改代码。
 4. 用 `/context` 看上下文余量；接近自动压缩前主动 `/compact` 或进入收尾；关键结论立即写进
    任务卡/`process.md`，不要依赖聊天历史。
 5. 完成前跑 `py -m unittest discover -v`（224 通过）与 `py -m compileall -q mc_launcher tests`。
 6. 提交信息用 `collab(<id>): ...`；推送分支，不直接推 `main`。
-7. 评审由 DeepSeek 做：按任务卡的验收命令看 `git diff main...collab/<id>`，评审写入
-   `collab/reviews/<id>.md`；合并/发布由人工决定。
+7. 评审由任务卡指定的 Reviewer 做（默认 DeepSeek）：按任务卡的验收命令看 `git diff main...collab/<id>`，
+   评审写入 `collab/reviews/<id>.md`；合并/发布由人工决定。
 8. 同一文件同一时间只允许一个代理写；并行任务必须用分支或 worktree 隔离。
 
 ## 阶段规则
@@ -67,23 +67,41 @@ py .\launcher.py --version
 
 ## 协作模式（默认；单代理见“运行模式”）
 
-- **用户**：提需求、定优先级、拍板合并与发布。
-- **DeepSeek（DSH）**：评估需求、拆任务、写任务卡和验收命令、评审 diff、维护交接。
-- **Antigravity（Gemini）**：按任务卡实现、跑测试、提交；不自行扩大范围。
-- 共享同一工作区和 Git：任务卡 `collab/tasks/<id>.md`，评审 `collab/reviews/<id>.md`，
-  分支 `collab/<id>`；详细流程见 `process.md` §0.6。
+角色由任务卡指定（`process.md` §0.6.1）：
+
+| 角色 | 职责 | 写权限 |
+|---|---|---|
+| Planner | 评估、拆任务、写验收命令 | 任务卡 |
+| Implementer | 改代码、测试、提交 | 代码 |
+| Reviewer | 评审 diff、写评审 | 评审文件 |
+| Approver | 合并/发布 | 用户 |
+
+预设：
+
+- **标准（默认）**：Planner=DeepSeek，Implementer=Antigravity，Reviewer=DeepSeek。
+- **反转**：Planner=Antigravity，Implementer=DeepSeek，Reviewer=Antigravity。
+- **并行**：各自规划，各做一个子任务，交叉评审。
+
+共享同一工作区和 Git：任务卡 `collab/tasks/<id>.md`，评审 `collab/reviews/<id>.md`，
+分支 `collab/<id>`；详细流程见 `process.md` §0.6。
 
 任务卡模板：
 
 ```markdown
 # <id> <标题>
 
+- 模式：协作
+- 规划：DeepSeek
+- 实现：Antigravity
+- 评审：DeepSeek
+- 合并：用户
+
 - 目标：
 - 非目标：
 - 涉及文件：
 - 验收命令：`py -m unittest discover -v`、`py -m compileall -q mc_launcher tests`、<专项命令>
 - 禁止：不提交真实 client ID / account.dat / 截图中的真实账户名；不改版本号；不重打包
-- 结果（由 Antigravity 填）：改动摘要 / 测试输出 / 分支与提交
+- 结果（由 Implementer 填）：改动摘要 / 测试输出 / 分支与提交
 ```
 
 ## 代码地图
