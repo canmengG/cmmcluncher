@@ -28,7 +28,7 @@ from .core.cache import (
     scan_cache,
     total_cache_bytes,
 )
-from .core.content import install_content
+from .core.content import get_content_source, install_content, read_mrpack
 from .core.errors import LauncherError
 from .core.install import (
     Progress,
@@ -111,17 +111,32 @@ from .core.models import (
     VersionSummary,
 )
 from .core.modpack import (
+    build_instance_plan,
     download_and_install_launchable_modpack,
     install_instance,
 )
-from .core.net import CancelledError, HttpClient, PauseToken, human_size
+from .core.net import CONTENT_HOSTS, CancelledError, HttpClient, PauseToken, human_size
 from .core.paths import (
     ensure_game_root,
     has_isolated_game_data,
     normalize_game_root,
     version_game_dir,
 )
-from .core.taskqueue import TaskQueue, TaskResult, TaskSnapshot, state_label
+from .core.taskqueue import (
+    TaskQueue,
+    TaskResult,
+    TaskSnapshot,
+    content_task_spec,
+    install_task_spec,
+    modpack_archive_task_spec,
+    modpack_online_task_spec,
+    parse_modpack_archive_spec,
+    parse_modpack_online_spec,
+    queue_state_path,
+    rebuild_content_plan,
+    state_label,
+    validate_install_spec,
+)
 from .core.version import (
     list_versions,
     load_merged_version,
@@ -206,6 +221,8 @@ class LauncherApp(tk.Tk):
             max_concurrent=queue_concurrency,
             on_change=self._queue_changed,
             log_callback=self._queue_log,
+            state_path=queue_state_path(),
+            runner_factory=self._build_queue_runner,
         )
         self._queue_dialog: _DownloadQueueDialog | None = None
 
@@ -243,6 +260,8 @@ class LauncherApp(tk.Tk):
                     "warning",
                 ),
             )
+        if self.task_queue.restored_count or self.task_queue.load_warnings:
+            self.after(320, self._announce_restored_queue)
         self.deiconify()
 
     # ------------------------------------------------------------------
@@ -2243,6 +2262,230 @@ class LauncherApp(tk.Tk):
     def _on_queue_dialog_closed(self) -> None:
         self._queue_dialog = None
 
+    def _announce_restored_queue(self) -> None:
+        if self._closing:
+            return
+        restored = self.task_queue.restored_count
+        if restored:
+            msg = (
+                f"已从上次会话恢复 {restored} 个未完成的下载队列任务（已暂停），"
+                "可在“下载队列…”中继续。"
+            )
+            self._append_log(msg, "info")
+            self._append_dl_log(msg, "info")
+        for warning in self.task_queue.load_warnings:
+            self._append_log(warning, "warning")
+            self._append_dl_log(warning, "warning")
+
+    def _build_content_http_client(
+        self,
+        source_id: str,
+        segments: int,
+        logger,
+    ) -> HttpClient:
+        key = str(self._config.get("curseforge_api_key", "")).strip()
+        try:
+            return get_content_source(
+                source_id or "modrinth",
+                api_key=key,
+                logger=logger,
+                segments=segments,
+            ).client  # type: ignore[attr-defined]
+        except LauncherError:
+            return HttpClient(
+                CONTENT_HOSTS,
+                strict_redirects=False,
+                timeout=20.0,
+                retries=1,
+                segments=segments,
+                logger=logger,
+            )
+
+    def _build_queue_runner(
+        self,
+        kind: str,
+        spec: dict,
+        *,
+        client=None,
+        archive_plan=None,
+    ):
+        """Construct a validated queue runner from a persistable JSON spec."""
+        if kind == "install":
+            data = validate_install_spec(spec)
+            source = get_source(data["source_id"])
+            java_path = Path(data["java_path"]) if data["java_path"] else None
+
+            def install_runner(context):
+                root = ensure_game_root(Path(data["game_root"]))
+                http_client = HttpClient(
+                    loader_allowed_hosts(source),
+                    strict_redirects=False,
+                    timeout=20.0,
+                    retries=1,
+                    segments=data["segments"],
+                    logger=lambda message: context.log(message, "muted"),
+                )
+                outcome = install_selected(
+                    root,
+                    source,
+                    data["version_id"],
+                    loader=data["loader"],
+                    loader_version=data["loader_version"],
+                    loader_channel=data["loader_channel"],
+                    java_path=java_path,
+                    client=http_client,
+                    logger=lambda message, level="info": context.log(message, level),
+                    progress=lambda progress: context.update(
+                        done_bytes=progress.done_bytes,
+                        total_bytes=progress.total_bytes,
+                        files_done=progress.done_files,
+                        files_total=progress.total_files,
+                        message=progress.current or progress.label,
+                    ),
+                    cancel=context.cancel,
+                    pause=context.pause,
+                    deep=data["deep"],
+                    workers=data["workers"],
+                )
+                healthy = bool(outcome.healthy)
+                self._post("queue_install_done", outcome.plan.version_id, healthy)
+                prefix = "安装完成" if healthy else "安装结束但校验异常"
+                return TaskResult(
+                    message=f"{prefix}：{outcome.plan.version_id}",
+                    detail=f"{outcome.downloaded_files} 个文件 / "
+                    f"{human_size(outcome.downloaded_bytes)}",
+                )
+
+            return install_runner
+
+        if kind == "content":
+            plan, segments = rebuild_content_plan(spec)
+
+            def content_runner(context):
+                http_client = client or self._build_content_http_client(
+                    plan.project.source,
+                    segments,
+                    lambda message: context.log(message, "muted"),
+                )
+                outcome = install_content(
+                    plan,
+                    client=http_client,
+                    progress=lambda written: context.update(
+                        done_bytes=int(written),
+                        total_bytes=int(plan.size),
+                        message=plan.filename,
+                    ),
+                    cancel=context.cancel,
+                    pause=context.pause,
+                    confirmed=True,
+                    logger=lambda message: context.log(message, "muted"),
+                )
+                self._post(
+                    "queue_content_done",
+                    plan.project.id,
+                    str(plan.dest),
+                    outcome.message,
+                )
+                return TaskResult(message=outcome.message, detail=str(plan.dest))
+
+            return content_runner
+
+        if kind == "modpack":
+            mode = spec.get("mode") if isinstance(spec, dict) else None
+            if mode == "online":
+                data = parse_modpack_online_spec(spec)
+                source = get_source(data["source_id"])
+
+                def modpack_online_runner(context):
+                    http_client = client or self._build_content_http_client(
+                        data["project"].source,
+                        data["segments"],
+                        lambda message: context.log(message, "muted"),
+                    )
+                    outcome = download_and_install_launchable_modpack(
+                        data["project"],
+                        data["version"],
+                        data["file"],
+                        data["game_root"],
+                        slug=data["project"].slug,
+                        source=source,
+                        client=http_client,
+                        java_path=data["java_path"],
+                        deep=data["deep"],
+                        workers=data["workers"],
+                        progress=lambda progress: context.update(
+                            done_bytes=int(progress.downloaded),
+                            total_bytes=int(progress.total),
+                            message=str(progress.current or progress.phase),
+                        ),
+                        cancel=context.cancel,
+                        pause=context.pause,
+                        logger=lambda message: context.log(message, "muted"),
+                    )
+                    self._post(
+                        "queue_modpack_done",
+                        str(outcome.version_id or ""),
+                        bool(outcome.launchable),
+                        outcome.message,
+                    )
+                    return TaskResult(
+                        message=outcome.message,
+                        detail=str(outcome.instance_dir),
+                    )
+
+                return modpack_online_runner
+
+            if mode == "archive":
+                data = parse_modpack_archive_spec(spec)
+                source = get_source(data["source_id"])
+
+                def modpack_archive_runner(context):
+                    plan_to_run = archive_plan
+                    if plan_to_run is None:
+                        index = read_mrpack(data["archive_path"])
+                        plan_to_run = build_instance_plan(
+                            index,
+                            data["game_root"],
+                            overwrite=data["overwrite"],
+                            launch=data["launch"],
+                        )
+                    http_client = client or self._build_content_http_client(
+                        "modrinth",
+                        data["segments"],
+                        lambda message: context.log(message, "muted"),
+                    )
+                    outcome = install_instance(
+                        plan_to_run,
+                        confirmed=True,
+                        source=source,
+                        client=http_client,
+                        java_path=data["java_path"],
+                        deep=data["deep"],
+                        workers=data["workers"],
+                        progress=lambda progress: context.update(
+                            done_bytes=int(progress.downloaded),
+                            total_bytes=int(progress.total),
+                            message=str(progress.current or progress.phase),
+                        ),
+                        cancel=context.cancel,
+                        pause=context.pause,
+                        logger=lambda message: context.log(message, "muted"),
+                    )
+                    self._post(
+                        "queue_modpack_done",
+                        str(outcome.version_id or ""),
+                        bool(outcome.launchable),
+                        outcome.message,
+                    )
+                    return TaskResult(
+                        message=outcome.message,
+                        detail=str(outcome.instance_dir),
+                    )
+
+                return modpack_archive_runner
+
+        raise ValueError(f"不支持的队列任务类型：{kind}")
+
     def _dl_enqueue_install(self) -> None:
         if self._closing or self._dl_busy:
             return
@@ -2272,48 +2515,20 @@ class LauncherApp(tk.Tk):
         if build is not None:
             title += f" / {build.label}"
         detail = str(root.root)
-
-        def runner(context):
-            client = HttpClient(
-                loader_allowed_hosts(source),
-                strict_redirects=False,
-                timeout=20.0,
-                retries=1,
-                segments=segments,
-                logger=lambda message: context.log(message, "muted"),
-            )
-            outcome = install_selected(
-                root,
-                source,
-                remote.id,
-                loader=loader,
-                loader_version=loader_version,
-                loader_channel=channel,
-                java_path=java_path,
-                client=client,
-                logger=lambda message, level="info": context.log(message, level),
-                progress=lambda progress: context.update(
-                    done_bytes=progress.done_bytes,
-                    total_bytes=progress.total_bytes,
-                    files_done=progress.done_files,
-                    files_total=progress.total_files,
-                    message=progress.current or progress.label,
-                ),
-                cancel=context.cancel,
-                pause=context.pause,
-                deep=deep,
-                workers=threads,
-            )
-            healthy = bool(outcome.healthy)
-            self._post("queue_install_done", outcome.plan.version_id, healthy)
-            prefix = "安装完成" if healthy else "安装结束但校验异常"
-            return TaskResult(
-                message=f"{prefix}：{outcome.plan.version_id}",
-                detail=f"{outcome.downloaded_files} 个文件 / "
-                f"{human_size(outcome.downloaded_bytes)}",
-            )
-
-        self.task_queue.add("install", title, detail, runner)
+        spec = install_task_spec(
+            game_root=root.root,
+            source_id=source.id,
+            version_id=remote.id,
+            loader=loader,
+            loader_version=loader_version,
+            loader_channel=channel,
+            java_path=java_path,
+            deep=deep,
+            workers=threads,
+            segments=segments,
+        )
+        runner = self._build_queue_runner("install", spec)
+        self.task_queue.add("install", title, detail, runner, spec=spec)
         self._append_dl_log(f"已加入下载队列：{title}", "info")
         self.dl_status_var.set("已加入下载队列；点击“下载队列…”查看进度")
 
@@ -2330,30 +2545,9 @@ class LauncherApp(tk.Tk):
             return
         task_title = title or f"下载 {plan.filename}"
         task_detail = detail or str(plan.dest)
-
-        def runner(context):
-            outcome = install_content(
-                plan,
-                client=client,
-                progress=lambda written: context.update(
-                    done_bytes=int(written),
-                    total_bytes=int(plan.size),
-                    message=plan.filename,
-                ),
-                cancel=context.cancel,
-                pause=context.pause,
-                confirmed=True,
-                logger=lambda message: context.log(message, "muted"),
-            )
-            self._post(
-                "queue_content_done",
-                plan.project.id,
-                str(plan.dest),
-                outcome.message,
-            )
-            return TaskResult(message=outcome.message, detail=str(plan.dest))
-
-        self.task_queue.add("content", task_title, task_detail, runner)
+        spec = content_task_spec(plan, segments=self._segments_value())
+        runner = self._build_queue_runner("content", spec, client=client)
+        self.task_queue.add("content", task_title, task_detail, runner, spec=spec)
         self._append_dl_log(f"已加入下载队列：{task_title}", "info")
 
     def enqueue_modpack_install(
@@ -2372,37 +2566,19 @@ class LauncherApp(tk.Tk):
         if self._closing:
             return
         task_title = f"安装整合包 {project.title} / {version.version_number}"
-
-        def runner(context):
-            outcome = download_and_install_launchable_modpack(
-                project,
-                version,
-                file,
-                game_root,
-                slug=project.slug,
-                source=source,
-                client=client,
-                java_path=java_path,
-                deep=deep,
-                workers=workers,
-                progress=lambda progress: context.update(
-                    done_bytes=int(progress.downloaded),
-                    total_bytes=int(progress.total),
-                    message=str(progress.current or progress.phase),
-                ),
-                cancel=context.cancel,
-                pause=context.pause,
-                logger=lambda message: context.log(message, "muted"),
-            )
-            self._post(
-                "queue_modpack_done",
-                str(outcome.version_id or ""),
-                bool(outcome.launchable),
-                outcome.message,
-            )
-            return TaskResult(message=outcome.message, detail=str(outcome.instance_dir))
-
-        self.task_queue.add("modpack", task_title, str(game_root), runner)
+        spec = modpack_online_task_spec(
+            project,
+            version,
+            file,
+            game_root,
+            source_id=source.id,
+            java_path=java_path,
+            deep=deep,
+            workers=workers,
+            segments=self._segments_value(),
+        )
+        runner = self._build_queue_runner("modpack", spec, client=client)
+        self.task_queue.add("modpack", task_title, str(game_root), runner, spec=spec)
         self._append_dl_log(f"已加入下载队列：{task_title}", "info")
 
     def enqueue_archive_install(
@@ -2418,34 +2594,20 @@ class LauncherApp(tk.Tk):
         if self._closing:
             return
         task_title = f"安装本地整合包 {plan.index.name} {plan.index.version_id}"
-
-        def runner(context):
-            outcome = install_instance(
-                plan,
-                confirmed=True,
-                source=source,
-                client=client,
-                java_path=java_path,
-                deep=deep,
-                workers=workers,
-                progress=lambda progress: context.update(
-                    done_bytes=int(progress.downloaded),
-                    total_bytes=int(progress.total),
-                    message=str(progress.current or progress.phase),
-                ),
-                cancel=context.cancel,
-                pause=context.pause,
-                logger=lambda message: context.log(message, "muted"),
-            )
-            self._post(
-                "queue_modpack_done",
-                str(outcome.version_id or ""),
-                bool(outcome.launchable),
-                outcome.message,
-            )
-            return TaskResult(message=outcome.message, detail=str(outcome.instance_dir))
-
-        self.task_queue.add("modpack", task_title, str(plan.game_dir), runner)
+        spec = modpack_archive_task_spec(
+            plan,
+            source_id=source.id,
+            java_path=java_path,
+            deep=deep,
+            workers=workers,
+            segments=self._segments_value(),
+        )
+        runner = self._build_queue_runner(
+            "modpack", spec, client=client, archive_plan=plan
+        )
+        self.task_queue.add(
+            "modpack", task_title, str(plan.game_dir), runner, spec=spec
+        )
         self._append_dl_log(f"已加入下载队列：{task_title}", "info")
 
     def _event_queue_install_done(self, version_id: str, healthy: bool) -> None:
@@ -3331,16 +3493,17 @@ class LauncherApp(tk.Tk):
                     break
                 time.sleep(0.1)
         elif any(
-            item.state in ("queued", "running", "paused", "cancelling")
+            item.state in ("queued", "running", "cancelling")
             for item in self.task_queue.snapshots()
         ):
             if not messagebox.askyesno(
                 "下载队列仍在工作",
-                "下载队列中还有任务在等待或执行。退出会中断它们，确定退出吗？",
+                "下载队列中还有任务在等待或执行。退出会暂停并保存未完成队列，"
+                "下次启动可在“下载队列…”中继续，确定退出吗？",
                 parent=self,
             ):
                 return
-            self.task_queue.stop(timeout=5.0)
+            self.task_queue.stop(timeout=5.0, preserve_pending=True)
         elif self.content_page.busy:
             if not messagebox.askyesno(
                 "内容下载正在进行",
@@ -3348,7 +3511,7 @@ class LauncherApp(tk.Tk):
                 parent=self,
             ):
                 return
-        self.task_queue.stop(timeout=3.0)
+        self.task_queue.stop(timeout=3.0, preserve_pending=True)
         self.content_page.shutdown()
         self._save_config()
         self._closing = True
@@ -3359,7 +3522,7 @@ class LauncherApp(tk.Tk):
 
 
 class _DownloadQueueDialog(tk.Toplevel):
-    """Monitor and control the in-memory download queue."""
+    """Monitor and control the persisted download queue."""
 
     def __init__(self, owner: "LauncherApp") -> None:
         super().__init__(owner)
@@ -3409,7 +3572,7 @@ class _DownloadQueueDialog(tk.Toplevel):
             outer,
             text=(
                 "队列按顺序执行；同一游戏目录的下载会共享文件锁。"
-                "关闭窗口不会停止队列。"
+                "关闭窗口不会停止队列；未完成任务会在退出时保存，重启后以暂停状态恢复。"
             ),
             bg=BG,
             fg=MUTED,
@@ -3468,38 +3631,42 @@ class _DownloadQueueDialog(tk.Toplevel):
             bottom, "暂停", self._toggle_pause, width=8
         )
         self.pause_button.grid(row=0, column=1, padx=(6, 0))
+        self.resume_all_button = self.owner._button(
+            bottom, "全部继续", self._resume_all, width=9
+        )
+        self.resume_all_button.grid(row=0, column=2, padx=(6, 0))
         self.cancel_button = self.owner._button(
             bottom, "取消", self._cancel, width=8
         )
-        self.cancel_button.grid(row=0, column=2, padx=(6, 0))
+        self.cancel_button.grid(row=0, column=3, padx=(6, 0))
         self.remove_button = self.owner._button(
             bottom, "移除", self._remove, width=8
         )
-        self.remove_button.grid(row=0, column=3, padx=(6, 0))
+        self.remove_button.grid(row=0, column=4, padx=(6, 0))
         self.clear_button = self.owner._button(
             bottom, "清空已结束", self._clear, width=11
         )
-        self.clear_button.grid(row=0, column=4, padx=(6, 0))
+        self.clear_button.grid(row=0, column=5, padx=(6, 0))
         tk.Label(
             bottom,
             text="并发",
             bg=BG,
             fg=MUTED,
             font=(self.owner._font_family, 9),
-        ).grid(row=0, column=5, padx=(14, 4))
+        ).grid(row=0, column=6, padx=(14, 4))
         self.concurrency_var = tk.StringVar(
             value=str(self.owner.task_queue.max_concurrent)
         )
         self.concurrency_spin = self.owner._spinbox(
             bottom, self.concurrency_var, from_=1, to=3, width=3
         )
-        self.concurrency_spin.grid(row=0, column=6, ipady=3)
+        self.concurrency_spin.grid(row=0, column=7, ipady=3)
         for sequence in ("<<Increment>>", "<<Decrement>>", "<Return>", "<FocusOut>"):
             self.concurrency_spin.bind(sequence, self._apply_concurrency)
         self.close_button = self.owner._button(
             bottom, "关闭", self._close, primary=True, width=8
         )
-        self.close_button.grid(row=0, column=7, padx=(14, 0))
+        self.close_button.grid(row=0, column=8, padx=(14, 0))
 
         self._update_buttons()
 
@@ -3570,11 +3737,17 @@ class _DownloadQueueDialog(tk.Toplevel):
         return self.owner.task_queue.get(self._selected_id)
 
     def _update_buttons(self) -> None:
+        snapshots = self.owner.task_queue.snapshots()
         snapshot = self._current()
         state = snapshot.state if snapshot is not None else ""
         self.pause_button.configure(
             state="normal" if state in ("queued", "running", "paused") else "disabled",
             text="继续" if state == "paused" else "暂停",
+        )
+        self.resume_all_button.configure(
+            state="normal"
+            if any(item.state == "paused" for item in snapshots)
+            else "disabled"
         )
         self.cancel_button.configure(
             state=(
@@ -3596,7 +3769,7 @@ class _DownloadQueueDialog(tk.Toplevel):
                 "normal"
                 if any(
                     item.state in ("succeeded", "failed", "cancelled")
-                    for item in self.owner.task_queue.snapshots()
+                    for item in snapshots
                 )
                 else "disabled"
             )
@@ -3610,6 +3783,10 @@ class _DownloadQueueDialog(tk.Toplevel):
             self.owner.task_queue.resume(snapshot.id)
         elif snapshot.state in ("queued", "running"):
             self.owner.task_queue.pause(snapshot.id)
+        self.refresh()
+
+    def _resume_all(self) -> None:
+        self.owner.task_queue.resume_all()
         self.refresh()
 
     def _cancel(self) -> None:

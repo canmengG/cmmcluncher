@@ -1639,6 +1639,7 @@ class ContentTab(tk.Frame):
 
         world_dir: Path | None = None
         try:
+            game_dir = self._game_dir()
             if content_type == "datapack":
                 world_dir = self._world_path()
             target = self._target_dir()
@@ -1735,6 +1736,7 @@ class ContentTab(tk.Frame):
 
         world_dir: Path | None = None
         try:
+            game_dir = self._game_dir()
             if content_type == "datapack":
                 world_dir = self._world_path()
             target = self._target_dir()

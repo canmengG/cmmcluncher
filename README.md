@@ -123,7 +123,7 @@
 - **下载并发**：下载页可设置文件并发（1-12，默认 6）与大文件分段（0-8，默认 4）；该分段设置同时用于游戏、Java、内容与整合包下载。
 - **大文件分段**：文件 ≥ 8 MB 且服务器返回 `206 Partial Content` 时按分段数并发下载；分段写入 `<文件>.part.segN`，全部完成后合并、校验大小与 SHA-1 再原子替换。服务器返回 `200`（忽略 Range）或分段失败时自动回退单线程。
 - **暂停/继续**：下载页、内容页、Java 管理窗口都有“暂停/继续”；暂停会停止读取并保留 `.part` 与分段，继续时从断点恢复，暂停不会删除文件。
-- **多任务下载队列**：下载页“加入队列”、内容页“加入队列”和本地整合包确认框都可把任务排入队列；队列窗口显示状态/进度/大小，可暂停、继续、取消、移除；默认并发 1，可在队列窗口调到 1–3。队列不跨启动器重启保留。
+- **多任务下载队列**：下载页“加入队列”、内容页“加入队列”和本地整合包确认框都可把任务排入队列；队列窗口显示状态/进度/大小，可暂停、继续、全部继续、取消、移除；默认并发 1，可在队列窗口调到 1–3。未完成任务会保存到本机 `%APPDATA%\MinecraftLauncher\queue.json`，重启后以暂停状态恢复，点击“继续”或“全部继续”即可恢复执行。
 - **取消即删除**：取消会通知所有并发任务停止，并删除本次下载的完整文件、`.part` 和 `.part.segN`；与“暂停”明确区分。已经存在于操作之前且校验通过的文件不会因取消被误删。
 - **缓存清理**：下载页“缓存清理…”显示各类缓存大小，可勾选清理；只清理启动器自己的缓存和残留分片。
 
@@ -182,7 +182,7 @@
     - 安装器 URL 固定为 `maven.neoforged.net/releases`，并且只经由 BMCLAPI Maven 镜像或官方 HTTPS 地址下载；
     - 先尝试官方 `.sha1`；BMCLAPI 目前不提供该 sidecar、官方主机在部分网络不可达时，会在日志中明确警告，并改为校验 ZIP 可读、`install_profile.json` 的 `minecraft` 与所选版本一致、`version.json` 的 `id` 与 `install_profile` 一致；
     - 安装器仍只在用户确认后执行，参数固定为 `--installClient <游戏目录>`，不经过 shell。
-16. **下载队列（0.6.0）**：队列任务沿用同一套 URL/HTTPS/主机/重定向/公网地址检查；同一目标文件的下载在进程内串行，避免两个任务同时写同一个 `.part`；队列默认并发 1，UI 上限 3。
+16. **下载队列（0.6.0+）**：队列任务沿用同一套 URL/HTTPS/主机/重定向/公网地址检查；同一目标文件的下载在进程内串行，避免两个任务同时写同一个 `.part`；队列默认并发 1，UI 上限 3。未完成队列以原子替换写入本机 `%APPDATA%\MinecraftLauncher\queue.json`（带大小上限与 schema 校验，仅存纯 JSON 任务规格，不存微软令牌或 CurseForge API Key）；重启后统一以暂停状态恢复，不会静默产生后台流量，且每条任务在恢复时都会重新通过 URL 允许列表、SHA-1 与路径安全校验，损坏或被篡改的条目会被跳过并提示。
 17. **微软登录（0.7.0）**：
     - 只使用 Microsoft 设备代码流程（公共客户端），不需要也不需要保存密码/client secret；
     - 认证主机独立允许列表：`login.microsoftonline.com`、`user.auth.xboxlive.com`、`xsts.auth.xboxlive.com`、`api.minecraftservices.com`；版本 JSON 不能把游戏文件指向这些主机；
@@ -581,7 +581,7 @@ mc_launcher/
    ├─ secure_store.py             # Windows DPAPI 令牌存储
    ├─ settings.py                 # config.json 读写、client ID 优先级
    ├─ storage.py                  # 本机缓存/安装器/日志路径
-   ├─ taskqueue.py                # 下载任务队列（排队/并发上限/暂停/取消）
+   ├─ taskqueue.py                # 下载任务队列（排队/并发上限/暂停/取消/JSON 持久化恢复）
    ├─ version.py                  # 版本扫描、继承合并、库/资源解析
    └─ version_admin.py            # 本地版本详情、加载器识别、安全删除
 tests/
@@ -594,7 +594,7 @@ tests/
 ├─ test_content.py                # 内容 facets/解析/版本选择/路径/ZIP/mrpack/sidecar/CurseForge
 ├─ test_modpack.py                # 整合包依赖/隔离实例/版本 JSON/本地压缩包/NeoForge/Quilt
 ├─ test_loaders.py                # NeoForge 版本映射/镜像、Quilt Meta、加载器识别
-├─ test_taskqueue.py              # 队列顺序/并发/暂停/取消/失败隔离
+├─ test_taskqueue.py              # 队列顺序/并发/暂停/取消/失败隔离/持久化与安全重校验
 ├─ test_msauth.py                 # 微软设备代码/令牌链/DPAPI/启动参数
 ├─ fixtures/content/              # Modrinth/CurseForge 固定 JSON fixture（离线测试）
 └─ manual_download_check.py       # 需联网的手工集成检查（install/verify/repair/resume）
@@ -608,6 +608,7 @@ ci.ps1
 
 - 配置：`%APPDATA%\MinecraftLauncher\config.json`（含公开的 Azure client ID，不含令牌）
 - 微软登录令牌：`%APPDATA%\MinecraftLauncher\account.dat`（Windows DPAPI 加密，仅当前 Windows 用户可解密）
+- 下载队列状态：`%APPDATA%\MinecraftLauncher\queue.json`（仅存未完成任务规格，不含令牌与 API Key，重启后以暂停态恢复）
 - 缓存：`%APPDATA%\MinecraftLauncher\cache\<源>\`
 - Forge 安装器缓存：`%LOCALAPPDATA%\MinecraftLauncher\installers\`
 - 临时 natives：`%LOCALAPPDATA%\MinecraftLauncher\natives\mc-launcher-natives-*`（或 `%TEMP%` 下的同名目录）
@@ -632,7 +633,7 @@ ci.ps1
 - **NeoForge 安装器可能没有官方 SHA-1**：BMCLAPI 的 NeoForge Maven 镜像不提供 `.sha1`，官方 `maven.neoforged.net` 在部分网络会被 DNS 污染或不可达；此时启动器会警告并改用结构校验。如果要求“没有官方 SHA-1 就拒绝安装”，请暂不使用 NeoForge。
 - **Quilt 没有 BMCLAPI 镜像**：Meta 与 `maven.quiltmc.org` 只能走官方；国内网络可能较慢，失败时可重试。
 - **CI 在 GitHub Actions 上运行**：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 单元测试、`compileall` 和 PyInstaller 构建；本地可用 `ci.ps1` 复现测试步骤。
-- **下载队列是进程内队列**：默认并发 1、上限 3；重启启动器后队列清空；队列窗口关闭不会停止下载；同一游戏目录的并发任务共用文件锁，但不同任务仍可能争用带宽。
+- **下载队列（单实例持久化）**：默认并发 1、上限 3；未完成任务（等待/下载中/暂停）保存在 `queue.json`，重启后统一以暂停状态恢复，需点击“继续”或“全部继续”；已结束记录不跨重启保留，不做多进程共享；队列窗口关闭不会停止下载；同一游戏目录的并发任务共用文件锁，但不同任务仍可能争用带宽。
 - **队列的暂停/取消按任务生效**：已经完成的旧文件不会因后续取消而回滚；Forge/NeoForge 安装器执行阶段本身不能暂停，只能取消等待。
 - **CurseForge 只做基础适配**：搜索、分类、文件列表按 API 实现，但当前没有可用的 API Key 做过完整实网验收；`downloadUrl=null` 的文件会拒绝自动下载。CurseForge 整合包 `manifest.json` 尚未适配；本地压缩包只接受 `.mrpack` 或包含 `modrinth.index.json` 的 ZIP。
 - 整合包加载器版本必须存在于 Fabric Meta / Forge Maven / NeoForge Maven / Quilt Meta；整合包声明的版本被上游删除时安装会失败并提示，不会静默换版本。

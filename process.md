@@ -1,6 +1,6 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-11-29 17:30（Asia/Shanghai）
+- **更新时间**：2026-11-29 17:48（Asia/Shanghai）
 - **交接版本**：0.7.0 发布包（微软登录 / CI + 0.6.3 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
 - **交接对象**：用户决策 / Antigravity 执行 / DeepSeek 评估与评审（三方圆桌，见 §0.6）
 - **当前模式**：单代理 A（2026-11-29 起）
@@ -44,7 +44,7 @@
 5. 内容下载基线：`py .\launcher.py --content-search jei --content-type mod --content-game-version 1.20.1 --content-loader fabric --content-limit 3`，以及 `--content-install jei ... --dry-run`。
 6. 整合包基线：`py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --modpack-archive build\live-cache\fabulously-optimized.mrpack --dry-run`（缓存不存在则跳过）。
 7. 微软登录基线：`py .\launcher.py --account-info`；已登录时显示正版档案与令牌状态。重新登录用 `--login-microsoft --ms-client-id <id>`（allowlist 已于 2026-11-03 生效）。完整登录后跑 `--dry-run`，确认 `account: microsoft` 且 `--accessToken` 为 `<redacted>`。
-8. 下一阶段建议优先级：Java lzma（可选）→ Linux/macOS → CurseForge `manifest.json` → Forge 旧版本/Java 8 实网 → NeoForge/Quilt 整合包实网安装 → 队列持久化；0.6.3 的剩余限制见 §5.16，0.7.0 验收记录见 §6.15。
+8. 下一阶段建议优先级：Java lzma（可选）→ Linux/macOS → CurseForge `manifest.json` → Forge 旧版本/Java 8 实网 → NeoForge/Quilt 整合包实网安装（下载队列持久化已在分支 `solo/queue-persistence` 实现，待合并与发版）；0.6.3 的剩余限制见 §5.16，0.7.0 验收记录见 §6.15，本轮记录见 §6.17。
 9. 结束前按 §0.1.1 写交接；若打包发布，更新 README、process、release zip 与 SHA-256。
 10. 收尾时按 §0.5/§0.6 关闭任务（DSH 清空任务列表；Antigravity 完成/归档任务），确认没有残留的“进行中”任务。
 
@@ -973,6 +973,7 @@ Forge 1.12.2 等旧版本需要 Java 8 和旧 installer；当前逻辑会按版�
 - [x] 2026-10-31 提交 Mojang Minecraft AppID 审核
 - [x] 审批通过后完成微软实网登录，并以正版账户启动 1.20.1 并加入正版验证服务器
 - [x] 登录验收通过后打包 0.7.0、更新 SHA-256/exe 冒烟与截图
+- [x] 下载队列持久化与重启恢复（分支 `solo/queue-persistence`，231 测试通过，待用户评审/合并与发版打包）
 
 ### 6.2 0.5.x 实施结果（0.5.0 → 0.5.3）
 
@@ -1454,6 +1455,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 - 迁移后校验：`git status` 干净、HEAD 仍为 `61d59e8`、`py -m unittest discover` 224 通过、`compileall` 通过、`.venv` 的 pip 与 PyInstaller 6.22.3 可用、0.7.0 发布包 SHA-256 未变（`88CC4B01…`）。
 - 本机交接细节写入项目根目录 `HANDOFF.local.md`（已加入 `.gitignore`，不随公开仓库发布）；`%APPDATA%\MinecraftLauncher\HANDOFF.local.md` 也已同步更新。
 - 代码、版本号与发布包均未改动；后续在 Antigravity 中打开 `F:\project\mclunch` 继续。
+
+---
+
+### 6.17 下载队列持久化与重启恢复（2026-11-29，分支 `solo/queue-persistence`）
+
+- **模式与基线**：单代理 A（Antigravity 独立），从 `main`（`f1fd5b3`）开分支 `solo/queue-persistence`；当前 `APP_VERSION` 保持 `0.7.0`，未重打包发布包（合并与发布由用户确认后再统一升版本、打包并同步包内 README）。
+- **核心改动**：
+  - `mc_launcher/core/taskqueue.py`：新增 `queue_state_path()`（`%APPDATA%\MinecraftLauncher\queue.json`）、`schema: 1` 原子写持久化（`.tmp` + `os.replace`）、读取体积上限（4 MB）与损坏/非法条目安全回退告警；支持 `stop(..., preserve_pending=True)` 退出前先以 `paused` 落盘再安全中止运行中线程；重启恢复统一为 `paused` 状态（避免启动静默拉取流量）并新增 `resume_all()`；新增 4 类任务纯 JSON 规格序列化与安全重校验函数（`install` / `content` / `modpack online` / `modpack archive`），不落盘微软令牌或 CurseForge API Key，恢复时重走 HTTPS/允许列表/SHA-1/路径穿越校验。
+  - `mc_launcher/app.py`：接入 `state_path` 与统一 `_build_queue_runner()`；启动日志提示恢复数量或告警；`_DownloadQueueDialog` 新增“全部继续”按钮并更新说明；`_on_close()` 使用 `preserve_pending=True` 保存未完成队列。
+  - `mc_launcher/content_tab.py`：顺带修复 `_install()` 与 `_enqueue_selected()` 中未定义变量 `game_dir`（应为 `self._game_dir()`）的缺陷，保证隔离版本下内容入队与直接安装路径一致。
+  - `tests/test_taskqueue.py`：新增 7 个单元测试，覆盖退出保存与重启恢复、`resume_all`、崩溃恢复（`running`→`paused`）、完成/取消/移除清理、损坏/超大/部分非法文件回退，以及 4 类任务 `spec` 往返与安全重校验（不含密钥、拒绝非法主机/HTTP/路径穿越/缺 SHA-1）。
+  - `README.md` / `process.md`：同步队列跨重启持久化与安全边界说明。
+- **验证**：
+  - `py -m unittest tests.test_taskqueue -v`：18 通过；
+  - `py -m unittest discover -v`：**231 个测试全部通过**（原基线 224 + 新增 7）；
+  - `py -m compileall -q mc_launcher tests` 与 `.\ci.ps1`：通过；
+  - 隔离 `%APPDATA%` 的 Tkinter UI 冒烟：启动恢复 1 条任务为 `paused`、队列弹窗“全部继续”可用、退出后 `queue.json` 保留该暂停任务。
+- **下一步**：
+  1. 用户评审 `git diff main...solo/queue-persistence` 并决定是否合并到 `main`；
+  2. 如合并后准备发版（例如 `0.7.1` / `0.8.0`），需升 `APP_VERSION`、`build.ps1` 重打包（使包内 README 与仓库一致）、更新 SHA-256 与 exe 冒烟；
+  3. 后续候选阶段：Java `lzma` 压缩下载（带 raw 回退）、CurseForge `manifest.json` 本地整合包导入、Linux/macOS 或 Forge 旧版本/Java 8 实网。
 
 ---
 
