@@ -3,6 +3,7 @@
 - **更新时间**：2026-11-29 12:35（Asia/Shanghai）
 - **交接版本**：0.7.0 发布包（微软登录 / CI + 0.6.3 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
 - **交接对象**：用户决策 / Antigravity 执行 / DeepSeek 评估与评审（三方圆桌，见 §0.6）
+- **当前模式**：协作（2026-11-29 起；单代理见 §0.7）
 - **工作区**：`F:\project\mclunch`（2026-11-29 从原 DSH 工作区迁移；本机路径，仓库可在任意路径检出）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机实际验收目录，用户授权修改）；历史临时目录 `_download_test\game`、`game-1.6.4`、`game-1.5.2`、`game-26.3`、`java-test`；临时 `build\content-test-game`、`build\cli-test`
 - **当前结论**：0.7.0 在 0.6.3 基础上加入 **微软 OAuth 设备代码登录**（`core/msauth.py`、`core/secure_store.py`、GUI/CLI、DPAPI 令牌存储）与 **CI**。**2026-11-03 allowlist 获批**：`--login-microsoft` 实网登录成功（正版档案 + UUID + 令牌），`--account-info` 正常；1.20.1 已用正版账户启动并加入 `online-mode=true` 服务器，服务端日志确认 `UUID of player … is …` 与 `joined the game`。**224 个单元/安全测试通过**；`compileall` 通过；GitHub Actions run `41586310681`（3.11/3.13 + PyInstaller，0.7.0 提交）全部 success。**0.7.0 已打包**，大小与 SHA-256 见 §2.1；Java lzma 经实测评估后仍不启用（见 §6.13）。
@@ -103,6 +104,26 @@
 5. 人工决定合并；DeepSeek 更新本文件交接，必要时发布。
 
 纪律：同一文件同一时间只允许一个代理写；一次只评审一个任务；任务卡不写真实密钥/账户；有争议以测试与文档为准。
+
+### 0.7 运行模式：协作 / 单代理（2026-11-29）
+
+| 模式 | 谁执行 | 适用 | 用 `collab/` 任务卡 |
+|---|---|---|---|
+| 协作（默认） | DeepSeek 评估/评审 + Antigravity 执行 | 需要双向检查 | 是 |
+| 单代理 A | Antigravity 独立完成 | 用户只想在 IDE 推进 | 否 |
+| 单代理 B | DeepSeek（DSH）独立完成 | 不用 Antigravity | 否 |
+
+规则：
+
+1. 每个阶段开始时由用户指定模式；未指定沿用上次，首次默认协作。
+2. 单代理期间另一方只读不写；同一时间只有一个代理改文件。
+3. 单代理仍执行 §0.1.1 阶段规则与发布门禁：224 测试、`compileall`、README/process 同步、必要时打包 + SHA-256 + exe 冒烟。
+4. 单代理不建 `collab/` 任务卡：Antigravity 用 Agent Manager 计划；DSH 用本文件 §6 待办。
+5. 分支：发布或跨文件改动用 `solo/<主题>`；小修可直接 `main`；合并与发布由用户确认。
+6. 切换模式前：工作树干净、测试通过、文档同步；在本文件记录“当前模式 + HEAD”。
+
+- **单代理 A（Antigravity）**：读 `AGENTS.md` → 按阶段规则实现 → 测试 → 如需发布则打包/更新文档 → 用户确认后提交推送；不等待 DSH 任务卡。
+- **单代理 B（DeepSeek）**：读 `DSH-HANDOFF.local.md` → 写阶段计划 → 实现/测试/打包 → 用户确认后提交推送；每完成一个里程碑更新本文件与 DSH 交接。
 
 ---
 

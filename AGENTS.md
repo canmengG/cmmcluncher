@@ -30,6 +30,16 @@ py .\launcher.py --version
 打包 Python 在 `.venv\Scripts\python.exe`（PyInstaller 6.22.3），`build.ps1` 会自动优先使用它；
 日常测试用 `py` 即可。`build/`、`dist/`、`release/`、`.venv/`、`HANDOFF.local.md` 已在 `.gitignore` 中。
 
+## 运行模式
+
+默认协作；用户在每个阶段开始时确认模式（`process.md` §0.7）：
+
+- **协作（默认）**：DeepSeek 评估/评审，Antigravity 按任务卡执行。
+- **单代理 A（Antigravity 独立）**：不需要 `collab/` 任务卡，直接按阶段规则实现、测试、发布；DSH 只读。
+- **单代理 B（DeepSeek 独立）**：Antigravity 只读，不参与执行。
+
+单代理仍遵守阶段规则与发布门禁；切换前工作树干净、测试通过、文档同步，并在 `process.md` 记录“当前模式 + HEAD”。
+
 ## Antigravity 工作流
 
 1. 打开 `F:\project\mclunch`；需要打包时把解释器选为 `.venv\Scripts\python.exe`。
@@ -55,7 +65,7 @@ py .\launcher.py --version
   把版本/状态/下一步/已知限制写进 `process.md`。
 - 阶段或版本目标完成即可结束并写交接，不要求用完多少上下文。
 
-## 协作模式（DeepSeek 评估 / Antigravity 执行 / 人工决策）
+## 协作模式（默认；单代理见“运行模式”）
 
 - **用户**：提需求、定优先级、拍板合并与发布。
 - **DeepSeek（DSH）**：评估需求、拆任务、写任务卡和验收命令、评审 diff、维护交接。
