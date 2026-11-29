@@ -1,14 +1,14 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-11-03 14:05（Asia/Shanghai）
+- **更新时间**：2026-11-29 10:05（Asia/Shanghai）
 - **交接版本**：0.7.0 发布包（微软登录 / CI + 0.6.3 全部能力）；Mojang allowlist 已于 2026-11-03 生效，微软实网登录、1.20.1 启动与正版服务器验收均通过
-- **交接对象**：用户验收 / 下一阶段
-- **工作区**：`<workspace>`
+- **交接对象**：用户验收 / Antigravity（本机项目已迁移）
+- **工作区**：`F:\project\mclunch`（2026-11-29 从原 DSH 工作区迁移；本机路径，仓库可在任意路径检出）
 - **测试游戏目录**：`D:\game\.minecraft`（用户授权修改）；`_download_test\game`、`game-1.6.4`、`game-1.5.2`、`game-26.3`、`java-test`；临时 `build\content-test-game`、`build\cli-test`
 - **当前结论**：0.7.0 在 0.6.3 基础上加入 **微软 OAuth 设备代码登录**（`core/msauth.py`、`core/secure_store.py`、GUI/CLI、DPAPI 令牌存储）与 **CI**。**2026-11-03 allowlist 获批**：`--login-microsoft` 实网登录成功（正版档案 + UUID + 令牌），`--account-info` 正常；1.20.1 已用正版账户启动并加入 `online-mode=true` 服务器，服务端日志确认 `UUID of player … is …` 与 `joined the game`。**224 个单元/安全测试通过**；`compileall` 通过；GitHub Actions run `41586310681`（3.11/3.13 + PyInstaller，0.7.0 提交）全部 success。**0.7.0 已打包**，大小与 SHA-256 见 §2.1；Java lzma 经实测评估后仍不启用（见 §6.13）。
 - **目标**：Windows 本地 Minecraft 启动器；本地启动 + 官方/镜像下载 + 加载器安装 + 文件校验 + Java 管理 + 内容下载（Mod/整合包/数据包/资源包/光影包）+ 下载队列，不做远程管理。
 
-> **新对话接续提示**：先读 §0 和 [README.md](README.md)，再读本机 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`。当前发布包 `0.7.0`；微软 allowlist 已于 2026-11-03 生效，实网登录、1.20.1 启动与正版服务器验收通过，224 个测试与 GitHub Actions 全部通过；0.7.0 已打包（SHA-256 见 §2.1）。Java lzma 仍暂不启用，Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 仍属后续版本。
+> **新对话接续提示**：先读 §0 和 [README.md](README.md)，再读项目根目录 `HANDOFF.local.md`（本机交接，已 gitignore）与 `%APPDATA%\MinecraftLauncher\HANDOFF.local.md`。当前发布包 `0.7.0`；微软 allowlist 已于 2026-11-03 生效，实网登录、1.20.1 启动与正版服务器验收通过，224 个测试与 GitHub Actions 全部通过；0.7.0 已打包（SHA-256 见 §2.1）。Java lzma 仍暂不启用，Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8 仍属后续版本。
 
 ---
 
@@ -1365,6 +1365,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 - 推送：提交 `2f92574`；GitHub Actions run `41586310681`（Python 3.11/3.13 测试 + PyInstaller package）全部 success。
 
 **后续**：Java lzma（可选）、Linux/macOS、CurseForge `manifest.json`、Forge 旧版本/Java 8、NeoForge/Quilt 整合包实网、队列持久化。
+
+---
+
+### 6.16 项目迁移与 Antigravity 交接（2026-11-29）
+
+- 全部文件（21,690 个 / 785,303,953 字节，含 `.git`、`.venv`、`build`、`dist`、`release`、`screenshots`）从 `D:\wd\deepseek-harness\default-workspace` 迁移到 `F:\project\mclunch`；原目录已清空。
+- 迁移后校验：`git status` 干净、HEAD 仍为 `61d59e8`、`py -m unittest discover` 224 通过、`compileall` 通过、`.venv` 的 pip 与 PyInstaller 6.22.3 可用、0.7.0 发布包 SHA-256 未变（`88CC4B01…`）。
+- 本机交接细节写入项目根目录 `HANDOFF.local.md`（已加入 `.gitignore`，不随公开仓库发布）；`%APPDATA%\MinecraftLauncher\HANDOFF.local.md` 也已同步更新。
+- 代码、版本号与发布包均未改动；后续在 Antigravity 中打开 `F:\project\mclunch` 继续。
 
 ---
 
