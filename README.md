@@ -1,6 +1,6 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。当前发布版本为 `0.10.0`，**0.11.0（下载与视觉提效）已完成功能增量待合并发版**，涵盖以下新增与已有能力：
+一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。**0.11.0 已发布**：在 0.10.0 基础上完成 **下载与视觉提效**，并保留 0.10.0 及以前全部能力：
 
 - **实时下载速度与剩余时间 ETA（0.11.0）**：在纯标准库 `core/net.py` 抽离暂停感知的滑动窗口 `SpeedTracker` 与 `format_speed` / `format_eta`，全面接入下载队列页（「速度 / 剩余」列 + 顶部总速率）、游戏/加载器下载页、内容页直装（含整合包）与 Java 运行时弹窗。
 - **内容页异步图标缩略图与安全缓存（0.11.0）**：`core/icons.py` 仅允许 HTTPS 与独立 `ICON_HOSTS` 图标域名白名单，流式限长 2 MB 并严格校验 PNG/JPEG/WebP/GIF 魔数；原子写入 `%APPDATA%\MinecraftLauncher\cache\icons\`（50 MB / 500 张 / 30 天 TTL 自动淘汰），并纳入「缓存清理…」与 CLI `--clean-cache icons` 管理；GUI 层通过 `pillow==12.0.0` 异步圆角缩放并在主线程渲染列表 24×24 与详情 56×56 图标（缺失 Pillow 时自动降级占位图）。
