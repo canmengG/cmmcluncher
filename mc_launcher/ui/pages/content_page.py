@@ -49,8 +49,13 @@ from ...core.version import base_game_version
 from ..dialogs.cf_key import CurseForgeKeyDialog
 from ..theme import (
     ACCENT,
+    ACCENT_HOVER,
     BLUE,
+    CARD,
+    CARD_HOVER,
+    INPUT,
     MUTED,
+    RADIUS_CONTROL,
     RED,
     TEXT,
     YELLOW,
@@ -63,6 +68,7 @@ from ..theme import (
     make_treeview,
     resolve_color,
 )
+from .installed_panel import InstalledContentPanel
 
 TYPE_LABELS = {
     "mod": "Mod",
@@ -164,12 +170,68 @@ class ContentPage(ctk.CTkFrame):
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        self._build_filters()
-        self._build_results()
-        self._build_detail()
 
-    def _build_filters(self) -> None:
-        card = make_card(self)
+        mode_card = make_card(self)
+        mode_card.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        mode_bar = ctk.CTkFrame(mode_card, fg_color="transparent")
+        mode_bar.pack(fill="x", padx=16, pady=8)
+        mode_bar.grid_columnconfigure(1, weight=1)
+
+        self.mode_var = tk.StringVar(value="在线浏览")
+        self.mode_switch = ctk.CTkSegmentedButton(
+            mode_bar,
+            values=["在线浏览", "已安装管理"],
+            variable=self.mode_var,
+            command=self.show_mode,
+            height=30,
+            corner_radius=RADIUS_CONTROL,
+            fg_color=INPUT,
+            selected_color=ACCENT,
+            selected_hover_color=ACCENT_HOVER,
+            unselected_color=CARD,
+            unselected_hover_color=CARD_HOVER,
+            text_color=TEXT,
+            font=ctk.CTkFont(family=self.font, size=12, weight="bold"),
+        )
+        self.mode_switch.grid(row=0, column=0, sticky="w")
+        make_label(
+            mode_bar,
+            "在线搜索 Modrinth / CurseForge，或切换「已安装管理」启用、禁用、删除与更新本地文件",
+            font_family=self.font,
+            size=11,
+            text_color=MUTED,
+        ).grid(row=0, column=1, sticky="e")
+
+        self.content_stack = ctk.CTkFrame(self, fg_color="transparent")
+        self.content_stack.grid(row=1, column=0, sticky="nsew")
+        self.content_stack.grid_columnconfigure(0, weight=1)
+        self.content_stack.grid_rowconfigure(0, weight=1)
+
+        self.browse_frame = ctk.CTkFrame(self.content_stack, fg_color="transparent")
+        self.browse_frame.grid(row=0, column=0, sticky="nsew")
+        self.browse_frame.grid_columnconfigure(0, weight=1)
+        self.browse_frame.grid_rowconfigure(1, weight=1)
+
+        self.installed_panel = InstalledContentPanel(self.content_stack, self.app)
+        self.installed_panel.grid(row=0, column=0, sticky="nsew")
+
+        self._build_filters(self.browse_frame)
+        self._build_results(self.browse_frame)
+        self._build_detail(self.browse_frame)
+        self.browse_frame.tkraise()
+
+    def show_mode(self, mode: str) -> None:
+        target = "已安装管理" if mode == "已安装管理" else "在线浏览"
+        self.mode_var.set(target)
+        if target == "已安装管理":
+            self.installed_panel.refresh_context()
+            self.installed_panel.tkraise()
+        else:
+            self.refresh_context()
+            self.browse_frame.tkraise()
+
+    def _build_filters(self, parent=None) -> None:
+        card = make_card(parent or self.browse_frame)
         card.grid(row=0, column=0, sticky="ew")
         body = ctk.CTkFrame(card, fg_color="transparent")
         body.pack(fill="x", padx=16, pady=10)
@@ -292,8 +354,8 @@ class ContentPage(ctk.CTkFrame):
         )
         self.key_button.grid(row=2, column=8, sticky="e", padx=(10, 0), pady=(6, 0))
 
-    def _build_results(self) -> None:
-        card = make_card(self)
+    def _build_results(self, parent=None) -> None:
+        card = make_card(parent or self.browse_frame)
         card.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
         card.grid_rowconfigure(1, weight=1)
         card.grid_columnconfigure(0, weight=1)
@@ -343,8 +405,8 @@ class ContentPage(ctk.CTkFrame):
         self.tree.bind("<Double-1>", self._on_project_open)
         self.refresh_theme()
 
-    def _build_detail(self) -> None:
-        card = make_card(self)
+    def _build_detail(self, parent=None) -> None:
+        card = make_card(parent or self.browse_frame)
         card.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         body = ctk.CTkFrame(card, fg_color="transparent")
         body.pack(fill="x", padx=16, pady=12)
@@ -498,6 +560,8 @@ class ContentPage(ctk.CTkFrame):
 
     def refresh_theme(self) -> None:
         self.tree.tag_configure("installed", foreground=resolve_color(ACCENT))
+        if hasattr(self, "installed_panel"):
+            self.installed_panel.refresh_theme()
 
     # ------------------------------------------------------------------
     # Queue and small UI helpers
@@ -505,7 +569,9 @@ class ContentPage(ctk.CTkFrame):
 
     @property
     def busy(self) -> bool:
-        return self._busy
+        return self._busy or (
+            hasattr(self, "installed_panel") and self.installed_panel.busy
+        )
 
     def _post(self, event: str, *payload) -> None:
         self._queue.put((event, payload))
@@ -675,6 +741,8 @@ class ContentPage(ctk.CTkFrame):
         self._refresh_worlds()
         self._update_target_text()
         self._update_install_state()
+        if hasattr(self, "installed_panel") and self.mode_var.get() == "已安装管理":
+            self.installed_panel.refresh_context()
 
     def _initial_refresh(self) -> None:
         self.refresh_context()
@@ -1949,6 +2017,8 @@ class ContentPage(ctk.CTkFrame):
 
     def shutdown(self) -> None:
         self._closed = True
+        if hasattr(self, "installed_panel"):
+            self.installed_panel.shutdown()
         if self._install_cancel is not None:
             self._install_cancel.set()
         if self._search_after is not None:

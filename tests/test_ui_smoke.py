@@ -141,6 +141,27 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     app.toggle_log_drawer(False)
                     app.update()
                     self.assertFalse(app._log_expanded)
+
+                    # ContentPage installed management toggle smoke
+                    mods_dir = mc_root / "mods"
+                    mods_dir.mkdir(parents=True, exist_ok=True)
+                    smoke_mod = mods_dir / "ui-smoke-mod.jar"
+                    smoke_mod.write_bytes(b"mod")
+                    app.isolation_var.set(False)
+                    app.show_page("content")
+                    app.content_page.show_mode("已安装管理")
+                    app.update()
+                    panel = app.content_page.installed_panel
+                    rows = panel.tree.get_children()
+                    self.assertTrue(rows)
+                    panel.tree.selection_set(rows[0])
+                    toggled = panel.toggle_selected()
+                    app.update()
+                    self.assertIsNotNone(toggled)
+                    self.assertFalse(toggled.enabled)
+                    self.assertTrue((mods_dir / "ui-smoke-mod.jar.disabled").is_file())
+                    app.content_page.show_mode("在线浏览")
+                    app.update()
                 finally:
                     self._destroy_app(app)
 

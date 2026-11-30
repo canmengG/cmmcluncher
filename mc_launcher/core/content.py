@@ -311,6 +311,7 @@ class ContentInstallPlan:
     target_dir: Path
     dest: Path
     overwrite: bool = False
+    replace_path: Path | None = None
 
     @property
     def size(self) -> int:
@@ -1831,6 +1832,22 @@ def _validate_target_root(target: Path, game_root: Path, content_type: str, worl
     return resolved
 
 
+def _validate_replace_path(replace_path: Path, target_dir: Path) -> Path:
+    candidate = Path(replace_path).expanduser()
+    try:
+        if candidate.is_symlink() or (
+            hasattr(os.path, "isjunction") and os.path.isjunction(candidate)  # type: ignore[attr-defined]
+        ):
+            raise ContentError(f"拒绝替换符号链接或目录联接：{candidate}")
+        resolved = candidate.resolve()
+        target_resolved = Path(target_dir).resolve()
+    except OSError as exc:
+        raise ContentError(f"被替换文件路径无效：{replace_path}") from exc
+    if not is_within(target_resolved, resolved) or resolved.parent != target_resolved:
+        raise ContentError(f"被替换文件必须位于目标目录内：{candidate}")
+    return resolved
+
+
 def build_content_plan(
     project: ContentProject,
     version: ContentVersion,
@@ -1841,6 +1858,7 @@ def build_content_plan(
     target_dir: Path | None = None,
     world_dir: Path | None = None,
     overwrite: bool = False,
+    replace_path: Path | None = None,
 ) -> ContentInstallPlan:
     """Validate everything about one file before it is downloaded."""
     if content_type not in CONTENT_TYPES:
@@ -1873,6 +1891,9 @@ def build_content_plan(
         raise ContentError("目标文件路径越界，已拒绝安装。")
     if len(str(dest)) > 250:
         raise ContentError("目标路径过长，请缩短游戏目录或文件名。")
+    checked_replace = (
+        _validate_replace_path(replace_path, target) if replace_path is not None else None
+    )
     return ContentInstallPlan(
         project=project,
         version=version,
@@ -1882,6 +1903,7 @@ def build_content_plan(
         target_dir=target,
         dest=dest,
         overwrite=bool(overwrite),
+        replace_path=checked_replace,
     )
 
 
@@ -1968,11 +1990,29 @@ def read_content_sidecar(game_root: Path) -> list[dict[str, Any]]:
     return result
 
 
+def write_content_sidecar(game_root: Path, entries: list[dict[str, Any]]) -> Path:
+    """Atomically persist ``.mc-launcher-content.json`` entries."""
+    path = content_sidecar_path(game_root)
+    payload = {"schema": SIDECAR_SCHEMA, "entries": entries[-2000:]}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        os.replace(temporary, path)
+    except OSError as exc:
+        raise ContentError(f"无法写入已安装内容记录：{exc}") from exc
+    return path
+
+
 def record_content_install(plan: ContentInstallPlan) -> Path:
     """Record an installed file without discarding unrelated entries."""
-    path = content_sidecar_path(plan.game_root)
     entries = read_content_sidecar(plan.game_root)
     key = _entry_path(plan.game_root, plan.dest)
+    drop_keys = {key}
+    if plan.replace_path is not None:
+        drop_keys.add(_entry_path(plan.game_root, plan.replace_path))
     entry = {
         "content_type": plan.content_type,
         "project_id": plan.project.id,
@@ -1987,19 +2027,9 @@ def record_content_install(plan: ContentInstallPlan) -> Path:
         "source": plan.project.source,
         "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
-    entries = [item for item in entries if item.get("path") != key]
+    entries = [item for item in entries if item.get("path") not in drop_keys]
     entries.append(entry)
-    payload = {"schema": SIDECAR_SCHEMA, "entries": entries[-2000:]}
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        os.replace(temporary, path)
-    except OSError as exc:
-        raise ContentError(f"无法写入已安装内容记录：{exc}") from exc
-    return path
+    return write_content_sidecar(plan.game_root, entries)
 
 
 def is_content_installed(game_root: Path, dest: Path) -> bool:
@@ -2047,8 +2077,24 @@ def install_content(
             "尚未确认下载。请点击“下载并安装”并在确认对话框中选择继续。"
         )
     log = logger or (lambda _message: None)
+    replace_target = (
+        _validate_replace_path(plan.replace_path, plan.target_dir)
+        if plan.replace_path is not None
+        else None
+    )
+
+    def _cleanup_replaced() -> None:
+        if replace_target is None:
+            return
+        try:
+            if replace_target.resolve() != plan.dest.resolve() and replace_target.exists():
+                replace_target.unlink()
+        except OSError as exc:
+            log(f"警告：旧版本文件清理失败 {replace_target.name}：{exc}")
+
     if plan.dest.exists() and not plan.overwrite:
         if _file_matches(plan.dest, plan.file.sha1, plan.file.size):
+            _cleanup_replaced()
             record_content_install(plan)
             return ContentInstallOutcome(
                 plan=plan, already_installed=True, sidecar=content_sidecar_path(plan.game_root)
@@ -2074,6 +2120,7 @@ def install_content(
     downloaded = http.download_file(
         spec, progress=progress, cancel=cancel, pause=pause
     )
+    _cleanup_replaced()
     record_content_install(plan)
     return ContentInstallOutcome(
         plan=plan,

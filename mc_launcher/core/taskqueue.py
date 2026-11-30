@@ -315,6 +315,7 @@ def content_task_spec(
         "target_dir": str(plan.target_dir),
         "world_dir": world_dir,
         "overwrite": bool(plan.overwrite),
+        "replace_path": str(plan.replace_path) if plan.replace_path else "",
         "segments": _clamp_int(segments, 0, 8, 4),
         "project": _serialize_project(plan.project),
         "version": _serialize_version(plan.version),
@@ -339,6 +340,12 @@ def rebuild_content_plan(spec: dict[str, Any]) -> tuple[ContentInstallPlan, int]
     world_text = str(spec.get("world_dir", "")).strip()
     world_dir = Path(world_text) if world_text else None
     target_dir = Path(target_text) if target_text else None
+    raw_replace = spec.get("replace_path")
+    replace_path = (
+        Path(raw_replace.strip())
+        if isinstance(raw_replace, str) and raw_replace.strip()
+        else None
+    )
     plan = build_content_plan(
         project,
         version,
@@ -348,6 +355,7 @@ def rebuild_content_plan(spec: dict[str, Any]) -> tuple[ContentInstallPlan, int]
         target_dir=target_dir,
         world_dir=world_dir,
         overwrite=bool(spec.get("overwrite", False)),
+        replace_path=replace_path,
     )
     segments = _clamp_int(spec.get("segments"), 0, 8, 4)
     return plan, segments

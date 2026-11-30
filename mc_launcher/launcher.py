@@ -41,6 +41,15 @@ from .core.install import (
     format_verify_report,
     verify_plan,
 )
+from .core.installed import (
+    MANAGED_CONTENT_TYPES,
+    check_installed_updates,
+    format_installed_table,
+    format_update_table,
+    remove_installed_item,
+    scan_installed_items,
+    toggle_installed_item,
+)
 from .core.java import discover_java, pick_java, required_java_major
 from .core.java_runtime import (
     build_install_plan,
@@ -83,6 +92,7 @@ from .core.paths import (
     game_root_path,
     has_isolated_game_data,
     normalize_game_root,
+    resolve_game_dir,
 )
 from .core.profiles import (
     load_version_profile,
@@ -414,6 +424,26 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--content-world",
         help="World folder for datapack installs (must contain level.dat)",
+    )
+    parser.add_argument(
+        "--installed-list",
+        action="store_true",
+        help="List locally installed content (mods/resourcepacks/shaderpacks/datapacks)",
+    )
+    parser.add_argument(
+        "--installed-toggle",
+        metavar="FILENAME",
+        help="Enable or disable an installed file by toggling .disabled",
+    )
+    parser.add_argument(
+        "--installed-remove",
+        metavar="FILENAME",
+        help="Delete an installed file (requires confirmation unless --yes)",
+    )
+    parser.add_argument(
+        "--installed-check-updates",
+        action="store_true",
+        help="Check remote updates for installed content (does not download)",
     )
     parser.add_argument(
         "--modpack-archive",
@@ -1486,6 +1516,104 @@ def _logout_microsoft(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_installed_context(args: argparse.Namespace):
+    if not args.game_dir:
+        raise LauncherError("管理已安装内容必须传入 --game-dir。")
+    ctype = getattr(args, "content_type", "mod") or "mod"
+    if ctype not in MANAGED_CONTENT_TYPES:
+        raise LauncherError(f"--installed-* 仅支持：{', '.join(MANAGED_CONTENT_TYPES)}")
+    raw_dir = Path(args.game_dir).expanduser().resolve()
+    game_version = (getattr(args, "content_game_version", None) or "").strip()
+    loader = (getattr(args, "content_loader", None) or "").strip().lower()
+    if getattr(args, "game_version", None):
+        root = normalize_game_root(raw_dir)
+        summary = _choose_version(list_versions(root), args.game_version)
+        isolated = (
+            has_isolated_game_data(summary)
+            if args.isolated is None
+            else bool(args.isolated)
+        )
+        target_game_dir = resolve_game_dir(root, summary, isolated)
+        if not game_version:
+            from .core.version import base_game_version
+
+            game_version = base_game_version(root, summary)
+        if not loader:
+            from .core.version_admin import detect_loader
+
+            detected = detect_loader(summary).lower()
+            if detected in ("fabric", "forge", "neoforge", "quilt"):
+                loader = detected
+    else:
+        target_game_dir = raw_dir
+    world_dir = (
+        Path(args.content_world).expanduser()
+        if getattr(args, "content_world", None)
+        else None
+    )
+    return target_game_dir, ctype, world_dir, game_version, loader
+
+
+def _find_installed_match(items, target_name: str):
+    needle = str(target_name or "").strip().lower()
+    for item in items:
+        if item.filename.lower() == needle or item.active_filename.lower() == needle:
+            return item
+    raise LauncherError(f"找不到已安装文件：{target_name}")
+
+
+def _installed_cli(args: argparse.Namespace) -> int:
+    try:
+        game_dir, ctype, world_dir, game_version, loader = _resolve_installed_context(args)
+        items = scan_installed_items(game_dir, ctype, world_dir=world_dir)
+        if args.installed_toggle:
+            match = _find_installed_match(items, args.installed_toggle)
+            updated = toggle_installed_item(match, game_dir=game_dir, world_dir=world_dir)
+            print(f"{'已启用' if updated.enabled else '已禁用'}：{updated.path}")
+            return 0
+        if args.installed_remove:
+            match = _find_installed_match(items, args.installed_remove)
+            answer = _confirm(
+                f"确认永久删除 {match.path} 吗？",
+                bool(getattr(args, "yes", False)),
+            )
+            if answer is None:
+                print(
+                    "ERROR: 非交互模式下删除文件需要显式传入 --yes。",
+                    file=sys.stderr,
+                )
+                return 130
+            if not answer:
+                print("已取消删除。")
+                return 0
+            remove_installed_item(match, game_dir=game_dir, world_dir=world_dir)
+            print(f"已删除：{match.path}")
+            return 0
+        if args.installed_check_updates:
+            cf_key = (
+                getattr(args, "curseforge_key", None)
+                or os.environ.get("CURSEFORGE_API_KEY", "")
+            )
+            candidates, warnings = check_installed_updates(
+                items,
+                game_dir=game_dir,
+                content_type=ctype,
+                game_version=game_version,
+                loader=loader,
+                world_dir=world_dir,
+                curseforge_api_key=cf_key,
+            )
+            for warning in warnings:
+                print(f"警告：{warning}", file=sys.stderr)
+            print(format_update_table(candidates))
+            return 0
+        print(format_installed_table(items, ctype))
+        return 0
+    except LauncherError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
 def _account_info(_args: argparse.Namespace) -> int:
     try:
         account = load_saved_account()
@@ -1516,6 +1644,13 @@ def main() -> int:
         return _logout_microsoft(args)
     if args.account_info:
         return _account_info(args)
+    if (
+        args.installed_list
+        or args.installed_toggle
+        or args.installed_remove
+        or args.installed_check_updates
+    ):
+        return _installed_cli(args)
     if args.content_search is not None:
         return _content_search(args)
     if args.content_versions:
