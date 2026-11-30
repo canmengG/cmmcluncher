@@ -95,6 +95,7 @@
 
 ## 4. 最近交接记录
 
+- **2026-11-30 `solo/content-thumbnails`（0.11.0 增量 2，待合并）**：新增纯标准库 `core/icons.py`（独立 `ICON_HOSTS` 白名单、2 MB 限流、PNG/JPEG/WebP/GIF 魔数校验、`cache/icons/` 50 MB / 500 张 / 30 天 TTL 缓存与 `core/cache.py` `icons` 分类清理）；GUI 层固定引入 `pillow==12.0.0`（`ui/icon_loader.py`，主线程创建 Tk 图像与像素炸弹防护，缺失时降级占位图），内容页列表（24×24）与详情卡片（56×56）异步加载；新增 `tests/test_icons.py` 并扩展 AST 边界校验禁 `core/` 与 CLI 导入 `PIL`。
 - **2026-11-30 `solo/download-speed-eta`（0.11.0 增量 1，待合并）**：在 `core/net.py` 新增纯标准库 `SpeedTracker` / `SpeedMetrics` / `format_speed` / `format_eta`，接入 `TaskQueue`、`install.py`、`java_runtime.py` 与 4 个 GUI 下载界面（队列页新增「速度 / 剩余」列与总速率汇总，下载页、内容页直装与 Java 弹窗显示实时速度与 ETA）；新增 `tests/test_speed_eta.py`。
 - **2026-11-30 `0.10.0` 发布**：合并 `solo/version-profiles`（`0193bb4`）、`solo/installed-content`（`f1413b8`）与 `solo/crash-diagnostics`（`07c2489`），`APP_VERSION` 升至 `0.10.0`，同步更新 `README.md`；256 测试、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.10.0-win64.zip`（14,396,002 字节 / 1019 条目，SHA-256 `742B8EDC3593094ACF022D6F28AA5065D7DE3B2DAB4008667655138C74013F38`），exe 冒烟标题 `Minecraft Launcher 0.10.0`。
 - **2026-11-30 `solo/crash-diagnostics`（0.10.0 增量 3，已合入 `main` `07c2489`）**：新增纯标准库 `mc_launcher/core/diagnostics.py`（日志/崩溃文件安全扫描、12 类规则引擎、疑似模组提取、令牌/UUID/系统用户名/玩家名/IP 脱敏与原子 ZIP 诊断包导出）、`CrashDiagnosticsDialog` 及日志栏「崩溃诊断…」按钮与非零退出自动弹窗；同步 CLI `--diagnose-crash` / `--crash-log` / `--export-diagnostics`；新增 `tests/test_diagnostics.py` 与 UI 冒烟覆盖。

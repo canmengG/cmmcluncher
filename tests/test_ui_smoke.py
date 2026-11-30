@@ -6,11 +6,14 @@ import ast
 import json
 import os
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
+from mc_launcher.core.cache import CATEGORY_ORDER
+from mc_launcher.core.content import ContentProject, ContentSearchResult
 from mc_launcher.core.diagnostics import diagnose_crash
 from mc_launcher.core.java_runtime import manual_java_links
 from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
@@ -236,6 +239,9 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     ):
                         app.update()
                         self.assertTrue(dlg.winfo_exists())
+                        if isinstance(dlg, CacheDialog):
+                            self.assertEqual(len(dlg.tree.get_children()), len(CATEGORY_ORDER))
+                            self.assertIn("icons", dlg.tree.get_children())
                         if hasattr(dlg, "_on_close"):
                             dlg._on_close()
                         else:
@@ -316,14 +322,63 @@ class LauncherUiSmokeTests(unittest.TestCase):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         self.assertFalse(
-                            alias.name.startswith("customtkinter"),
-                            f"{file_path} imports customtkinter",
+                            alias.name.startswith(("customtkinter", "PIL")),
+                            f"{file_path} imports {alias.name}",
                         )
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     self.assertFalse(
-                        node.module.startswith("customtkinter"),
-                        f"{file_path} imports from customtkinter",
+                        node.module.startswith(("customtkinter", "PIL")),
+                        f"{file_path} imports from {node.module}",
                     )
+
+    def test_content_page_async_thumbnails_and_shutdown(self) -> None:
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            icon_file = tmp / "sample_icon.png"
+            Image.new("RGBA", (16, 16), (46, 160, 67, 255)).save(icon_file)
+            with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    app.show_page("content")
+                    page = app.content_page
+                    page._icon_loader._fetcher = lambda _url, cancel=None: icon_file
+                    project = ContentProject(
+                        id="proj-1",
+                        slug="sodium",
+                        title="Sodium",
+                        description="Rendering optimization mod",
+                        author="jellysquid3",
+                        project_type="mod",
+                        categories=("optimization",),
+                        downloads=123456,
+                        follows=9000,
+                        date_modified=None,
+                        icon_url="https://cdn.modrinth.com/data/AANobbMI/icon.png",
+                        page_url="https://modrinth.com/mod/sodium",
+                        latest_version="v1",
+                        source="modrinth",
+                    )
+                    with mock.patch.object(page, "_load_versions"):
+                        page._search_gen = 1
+                        page._on_search_done(
+                            1,
+                            ContentSearchResult(projects=[project], total=1),
+                        )
+                        deadline = time.monotonic() + 3.0
+                        while time.monotonic() < deadline:
+                            app.update()
+                            if "p0" not in page._tree_placeholder_iids:
+                                break
+                            time.sleep(0.02)
+                    self.assertIn("p0", page._tree_images)
+                    self.assertNotIn("p0", page._tree_placeholder_iids)
+                    self.assertIsNotNone(page._detail_icon_image)
+                finally:
+                    self._destroy_app(app)
 
 
 if __name__ == "__main__":

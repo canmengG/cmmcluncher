@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from .errors import LauncherError
+from .icons import icon_cache_dir
 from .mirrors import SOURCES
 from .models import GameRoot
 from .net import human_size
@@ -36,12 +37,14 @@ from .safety import is_within
 from .storage import cache_dir, installer_cache_dir
 
 CATEGORY_MANIFESTS = "manifests"
+CATEGORY_ICONS = "icons"
 CATEGORY_INSTALLERS = "installers"
 CATEGORY_NATIVES = "natives"
 CATEGORY_PARTIAL = "partial"
 
 CATEGORY_ORDER = (
     CATEGORY_MANIFESTS,
+    CATEGORY_ICONS,
     CATEGORY_INSTALLERS,
     CATEGORY_NATIVES,
     CATEGORY_PARTIAL,
@@ -49,6 +52,7 @@ CATEGORY_ORDER = (
 
 CATEGORY_LABELS = {
     CATEGORY_MANIFESTS: "元数据缓存",
+    CATEGORY_ICONS: "图标缩略图",
     CATEGORY_INSTALLERS: "加载器安装器",
     CATEGORY_NATIVES: "临时 natives",
     CATEGORY_PARTIAL: "未完成下载分片",
@@ -56,6 +60,7 @@ CATEGORY_LABELS = {
 
 CATEGORY_DESCRIPTIONS = {
     CATEGORY_MANIFESTS: "版本清单、版本 JSON 与资源索引缓存；删除后下次安装会重新拉取。",
+    CATEGORY_ICONS: "内容中心已缓存的项目图标缩略图；删除后浏览列表时会自动重新加载。",
     CATEGORY_INSTALLERS: "已下载的 Forge 安装器；删除后下次安装 Forge 会重新下载并校验。",
     CATEGORY_NATIVES: "启动时解压 native 库的临时目录；正常退出会自动清理，这里清理残留。",
     CATEGORY_PARTIAL: "游戏目录内中断下载留下的 *.part 文件；不会删除已安装文件。",
@@ -135,6 +140,15 @@ def _manifest_paths() -> list[Path]:
     return paths
 
 
+def _icon_paths() -> list[Path]:
+    icons_dir = icon_cache_dir()
+    if not icons_dir.exists() and not icons_dir.is_symlink():
+        return []
+    if icons_dir.is_dir() or _is_link_like(icons_dir):
+        return [icons_dir]
+    return []
+
+
 def _installer_paths() -> list[Path]:
     base = installer_cache_dir()
     if not base.is_dir():
@@ -190,6 +204,8 @@ def cache_targets(
     targets: list[CacheTarget] = []
     if CATEGORY_MANIFESTS in wanted:
         targets.extend(CacheTarget(CATEGORY_MANIFESTS, path) for path in _manifest_paths())
+    if CATEGORY_ICONS in wanted:
+        targets.extend(CacheTarget(CATEGORY_ICONS, path) for path in _icon_paths())
     if CATEGORY_INSTALLERS in wanted:
         targets.extend(CacheTarget(CATEGORY_INSTALLERS, path) for path in _installer_paths())
     if CATEGORY_NATIVES in wanted:
@@ -297,7 +313,7 @@ def total_cache_bytes(usages: Iterable[CacheUsage]) -> int:
 
 
 def _allowed_base(category: str, game_root: GameRoot | None) -> Path | None:
-    if category == CATEGORY_MANIFESTS:
+    if category in (CATEGORY_MANIFESTS, CATEGORY_ICONS):
         return cache_dir()
     if category == CATEGORY_INSTALLERS:
         return installer_cache_dir()

@@ -131,6 +131,18 @@ CONTENT_HOSTS = frozenset(
     }
 )
 
+# Project icon CDN allow-list (0.11.0).  Kept separate from PROVIDER_HOSTS and
+# CONTENT_HOSTS so thumbnail fetches never widen version/content trust.
+ICON_HOSTS = frozenset(
+    {
+        "cdn.modrinth.com",
+        "cdn-raw.modrinth.com",
+        "media.forgecdn.net",
+        "mediafilez.forgecdn.net",
+        "edge.forgecdn.net",
+    }
+)
+
 PROVIDER_HOSTS = OFFICIAL_HOSTS | MIRROR_HOSTS | LOADER_HOSTS
 
 

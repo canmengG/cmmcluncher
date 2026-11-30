@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from mc_launcher.core.cache import (
+    CATEGORY_ICONS,
     CATEGORY_INSTALLERS,
     CATEGORY_MANIFESTS,
     CATEGORY_NATIVES,
@@ -54,6 +55,8 @@ class CacheTests(unittest.TestCase):
         (self.cache_root / "bmclapi" / "versions" / "1.20.1-abc.json").write_bytes(
             b"v" * 40
         )
+        (self.cache_root / "icons").mkdir(parents=True)
+        (self.cache_root / "icons" / ("0" * 32 + ".png")).write_bytes(b"g" * 30)
         (self.cache_root / "other").mkdir()
         (self.cache_root / "other" / "keep.txt").write_bytes(b"k" * 8)
 
@@ -84,12 +87,15 @@ class CacheTests(unittest.TestCase):
 
     def test_scan_reports_expected_sizes(self) -> None:
         manifests = self._usage(CATEGORY_MANIFESTS)
+        icons = self._usage(CATEGORY_ICONS)
         installers = self._usage(CATEGORY_INSTALLERS)
         natives = self._usage(CATEGORY_NATIVES)
         partial = self._usage(CATEGORY_PARTIAL)
 
         self.assertEqual(manifests.bytes, 140)
         self.assertEqual(manifests.files, 2)
+        self.assertEqual(icons.bytes, 30)
+        self.assertEqual(icons.files, 1)
         # Unknown directories are neither counted nor cleaned.
         self.assertNotIn(self.cache_root / "other", manifests.paths)
 
@@ -103,8 +109,9 @@ class CacheTests(unittest.TestCase):
 
         text = format_cache_usage(scan_cache(self.root))
         self.assertIn("元数据缓存", text)
+        self.assertIn("图标缩略图", text)
         self.assertIn("合计", text)
-        self.assertEqual(total_cache_bytes(scan_cache(self.root)), 140 + 200 + 50 + 19)
+        self.assertEqual(total_cache_bytes(scan_cache(self.root)), 140 + 30 + 200 + 50 + 19)
 
     def test_clean_manifests_keeps_everything_else(self) -> None:
         report = clean_cache([CATEGORY_MANIFESTS], self.root)
@@ -117,6 +124,16 @@ class CacheTests(unittest.TestCase):
         self.assertTrue((self.installer_root / "forge-1.20.1-installer.jar").is_file())
         self.assertTrue((self.root.versions_dir / "1.0" / "1.0.jar").is_file())
         self.assertTrue((self.root.versions_dir / "1.0" / "1.0.jar.part").is_file())
+        self.assertTrue((self.cache_root / "icons" / ("0" * 32 + ".png")).is_file())
+
+    def test_clean_icons_keeps_other_caches(self) -> None:
+        report = clean_cache([CATEGORY_ICONS], self.root)
+        self.assertTrue(report.ok)
+        self.assertEqual(report.freed_bytes, 30)
+        self.assertEqual(report.removed_files, 1)
+        self.assertFalse((self.cache_root / "icons").exists())
+        self.assertTrue((self.cache_root / "mojang" / "manifest.json").is_file())
+        self.assertTrue((self.cache_root / "other" / "keep.txt").is_file())
 
     def test_clean_installers_and_natives_only(self) -> None:
         report = clean_cache([CATEGORY_INSTALLERS, CATEGORY_NATIVES], self.root)
@@ -157,7 +174,7 @@ class CacheTests(unittest.TestCase):
     def test_clean_all_and_report(self) -> None:
         report = clean_cache(None, self.root)
         self.assertTrue(report.ok)
-        self.assertEqual(report.freed_bytes, 409)
+        self.assertEqual(report.freed_bytes, 439)
         self.assertEqual(sorted(report.categories), sorted(CATEGORY_ORDER))
         text = format_clean_report(report)
         self.assertIn("已释放空间", text)

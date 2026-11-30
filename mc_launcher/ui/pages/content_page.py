@@ -54,11 +54,14 @@ from ...core.net import (
 from ...core.paths import normalize_game_root, version_game_dir
 from ...core.version import base_game_version
 from ..dialogs.cf_key import CurseForgeKeyDialog
+from ..icon_loader import AsyncIconLoader, _TYPE_LETTERS
 from ..theme import (
     ACCENT,
     ACCENT_HOVER,
     BLUE,
+    BORDER,
     CARD,
+    CARD_ALT,
     CARD_HOVER,
     INPUT,
     MUTED,
@@ -135,6 +138,10 @@ class ContentPage(ctk.CTkFrame):
         self._world_map: dict[str, Path] = {}
         self._installed_ids: set[str] = set()
         self._version_autoset = False
+        self._icon_loader = AsyncIconLoader(self)
+        self._tree_images: dict[str, object] = {}
+        self._tree_placeholder_iids: set[str] = set()
+        self._detail_icon_image: object | None = None
         self._build_variables()
         self._build_ui()
         self.after(80, self._poll)
@@ -393,7 +400,6 @@ class ContentPage(ctk.CTkFrame):
         self.archive_button.grid(row=0, column=2, sticky="e", padx=(10, 0))
 
         headings = {
-            "title": ("名称", 240, "w"),
             "author": ("作者", 100, "w"),
             "type": ("类型", 70, "center"),
             "categories": ("分类", 160, "w"),
@@ -403,10 +409,13 @@ class ContentPage(ctk.CTkFrame):
         }
         table_box, self.tree, _scroll = make_treeview(
             card,
-            ("title", "author", "type", "categories", "downloads", "updated", "installed"),
+            ("author", "type", "categories", "downloads", "updated", "installed"),
             headings,
             height=7,
-            stretch_columns=("title", "categories"),
+            stretch_columns=("categories",),
+            show_tree_column=True,
+            tree_heading=("名称", 250, "w"),
+            style_name="ContentIcon.Treeview",
         )
         table_box.grid(row=1, column=0, sticky="nsew", padx=14, pady=(0, 12))
         self.tree.bind("<<TreeviewSelect>>", self._on_project_select)
@@ -420,46 +429,78 @@ class ContentPage(ctk.CTkFrame):
         body.pack(fill="x", padx=16, pady=12)
         body.grid_columnconfigure(1, weight=1)
 
+        header_block = ctk.CTkFrame(body, fg_color="transparent")
+        header_block.grid(row=0, column=0, columnspan=4, rowspan=3, sticky="ew")
+        header_block.grid_columnconfigure(1, weight=1)
+
+        self.detail_icon_frame = ctk.CTkFrame(
+            header_block,
+            width=64,
+            height=64,
+            fg_color=CARD_ALT,
+            border_color=BORDER,
+            border_width=1,
+            corner_radius=12,
+        )
+        self.detail_icon_frame.grid(row=0, column=0, rowspan=3, sticky="nw", padx=(0, 14))
+        self.detail_icon_frame.grid_propagate(False)
+        self.detail_icon_frame.grid_rowconfigure(0, weight=1)
+        self.detail_icon_frame.grid_columnconfigure(0, weight=1)
+        self.detail_icon_label = ctk.CTkLabel(
+            self.detail_icon_frame,
+            text="",
+            width=56,
+            height=56,
+            font=ctk.CTkFont(family=self.font, size=18, weight="bold"),
+            text_color=MUTED,
+        )
+        self.detail_icon_label.grid(row=0, column=0, padx=3, pady=3)
+        self._set_detail_icon(None)
+
+        info_block = ctk.CTkFrame(header_block, fg_color="transparent")
+        info_block.grid(row=0, column=1, rowspan=3, sticky="nsew")
+        info_block.grid_columnconfigure(0, weight=1)
+
         make_label(
-            body,
+            info_block,
             textvariable=self.title_var,
             font_family=self.font,
             size=15,
             weight="bold",
             text_color=TEXT,
             anchor="w",
-        ).grid(row=0, column=0, columnspan=2, sticky="w")
+        ).grid(row=0, column=0, sticky="w")
         self.link_button = make_button(
-            body, "项目页面", self._open_project_page, font_family=self.font, width=88
+            info_block, "项目页面", self._open_project_page, font_family=self.font, width=88
         )
-        self.link_button.grid(row=0, column=2, sticky="e", padx=(8, 0))
+        self.link_button.grid(row=0, column=1, sticky="e", padx=(8, 0))
         self.copy_link_button = make_button(
-            body, "复制链接", self._copy_project_link, font_family=self.font, width=88
+            info_block, "复制链接", self._copy_project_link, font_family=self.font, width=88
         )
-        self.copy_link_button.grid(row=0, column=3, sticky="e", padx=(8, 0))
+        self.copy_link_button.grid(row=0, column=2, sticky="e", padx=(8, 0))
         self.link_button.configure(state="disabled")
         self.copy_link_button.configure(state="disabled")
 
         make_label(
-            body,
+            info_block,
             textvariable=self.desc_var,
             font_family=self.font,
             size=12,
             text_color=MUTED,
             justify="left",
             anchor="w",
-            wraplength=820,
-        ).grid(row=1, column=0, columnspan=4, sticky="w", pady=(4, 2))
+            wraplength=760,
+        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 2))
         make_label(
-            body,
+            info_block,
             textvariable=self.meta_var,
             font_family=self.font,
             size=11,
             text_color=MUTED,
             anchor="w",
             justify="left",
-            wraplength=820,
-        ).grid(row=2, column=0, columnspan=4, sticky="w")
+            wraplength=760,
+        ).grid(row=2, column=0, columnspan=3, sticky="w")
 
         make_label(body, "版本", font_family=self.font, size=12).grid(
             row=3, column=0, sticky="w", padx=(0, 8), pady=(8, 0)
@@ -568,8 +609,59 @@ class ContentPage(ctk.CTkFrame):
 
     def refresh_theme(self) -> None:
         self.tree.tag_configure("installed", foreground=resolve_color(ACCENT))
+        if hasattr(self, "_icon_loader"):
+            self._icon_loader.clear_theme_placeholders()
+            placeholder = self._icon_loader.placeholder_tree_image(self._type_id())
+            for iid in list(self._tree_placeholder_iids):
+                if self.tree.exists(iid):
+                    self._tree_images[iid] = placeholder
+                    self.tree.item(iid, image=placeholder)
+            if hasattr(self, "detail_icon_label"):
+                self._set_detail_icon(self._selected_project)
         if hasattr(self, "installed_panel"):
             self.installed_panel.refresh_theme()
+
+    def _set_detail_icon(self, project: ContentProject | None) -> None:
+        if not hasattr(self, "detail_icon_label"):
+            return
+        content_type = project.project_type if project is not None else self._type_id()
+        img = None
+        if project is not None and project.icon_url:
+            img = self._icon_loader.get_detail_image(project.icon_url)
+        if img is None:
+            img = self._icon_loader.placeholder_detail_image(content_type)
+        self._detail_icon_image = img
+        if img is not None:
+            self.detail_icon_label.configure(image=img, text="")
+        else:
+            letter = _TYPE_LETTERS.get(content_type, "?")
+            self.detail_icon_label.configure(image="", text=letter)
+
+    def _on_icon_loaded(
+        self,
+        generation: int,
+        iid: str,
+        project_id: str,
+        url: str,
+        pil_small,
+        pil_large,
+    ) -> None:
+        if self._closed or generation != self._search_gen:
+            return
+        if self.tree.exists(iid):
+            photo = self._icon_loader.make_tree_image(url, pil_small)
+            if photo is not None:
+                self._tree_images[iid] = photo
+                self._tree_placeholder_iids.discard(iid)
+                self.tree.item(iid, image=photo)
+        if (
+            self._selected_project is not None
+            and self._selected_project.id == project_id
+        ):
+            detail_img = self._icon_loader.make_detail_image(url, pil_large)
+            if detail_img is not None:
+                self._detail_icon_image = detail_img
+                self.detail_icon_label.configure(image=detail_img, text="")
 
     # ------------------------------------------------------------------
     # Queue and small UI helpers
@@ -1054,29 +1146,53 @@ class ContentPage(ctk.CTkFrame):
             return
         self._projects = list(result.projects)
         self._project_map = {}
+        self._tree_images = {}
+        self._tree_placeholder_iids = set()
         self._selected_project = None
         self._selected_version = None
         self._versions = []
         self._shown_versions = []
         self._version_labels = []
         self.tree.delete(*self.tree.get_children())
+        content_type = self._type_id()
+        placeholder_tree = self._icon_loader.placeholder_tree_image(content_type)
         for index, project in enumerate(result.projects):
             iid = f"p{index}"
             installed = "已安装" if project.id in self._installed_ids else ""
             values = (
-                project.title[:100],
                 project.author[:40],
-                content_type_label(self._type_id()),
+                content_type_label(content_type),
                 project.category_text[:80],
                 f"{project.downloads:,}",
                 project.date_text,
                 installed,
             )
+            cached_thumb = (
+                self._icon_loader.get_tree_image(project.icon_url)
+                if project.icon_url
+                else None
+            )
+            row_img = cached_thumb or placeholder_tree
+            self._tree_images[iid] = row_img
+            if cached_thumb is None:
+                self._tree_placeholder_iids.add(iid)
             self.tree.insert(
-                "", "end", iid=iid, values=values,
+                "",
+                "end",
+                iid=iid,
+                text=project.title[:100],
+                image=row_img,
+                values=values,
                 tags=("installed",) if installed else (),
             )
             self._project_map[iid] = project
+            if cached_thumb is None and project.icon_url:
+                self._icon_loader.request(
+                    project.icon_url,
+                    lambda url, small, large, gen=generation, row=iid, pid=project.id: self._post(
+                        "icon_loaded", gen, row, pid, url, small, large
+                    ),
+                )
         self.result_count_var.set(
             f"搜索结果：共 {result.total:,} 个，显示 {len(result.projects)} 个"
         )
@@ -1101,6 +1217,7 @@ class ContentPage(ctk.CTkFrame):
             self._log("没有找到匹配内容；可尝试清空筛选、切换来源或更换关键词。", "warning")
             self._selected_project = None
             self._selected_version = None
+            self._set_detail_icon(None)
             self.title_var.set("没有匹配内容")
             self.desc_var.set("尝试清空分类/版本/加载器筛选，或切换来源。")
             self.meta_var.set("")
@@ -1139,6 +1256,14 @@ class ContentPage(ctk.CTkFrame):
         self._versions = []
         self._shown_versions = []
         self._version_labels = []
+        self._set_detail_icon(project)
+        if project.icon_url and self._icon_loader.get_detail_image(project.icon_url) is None:
+            self._icon_loader.request(
+                project.icon_url,
+                lambda url, small, large, gen=self._search_gen, row=selection[0], pid=project.id: self._post(
+                    "icon_loaded", gen, row, pid, url, small, large
+                ),
+            )
         self.title_var.set(project.title)
         self.desc_var.set(project.description or "（无简介）")
         self.meta_var.set(
@@ -2041,6 +2166,11 @@ class ContentPage(ctk.CTkFrame):
 
     def shutdown(self) -> None:
         self._closed = True
+        if hasattr(self, "_icon_loader"):
+            self._icon_loader.shutdown()
+        if hasattr(self, "_tree_images"):
+            self._tree_images.clear()
+        self._detail_icon_image = None
         if hasattr(self, "installed_panel"):
             self.installed_panel.shutdown()
         if self._install_cancel is not None:

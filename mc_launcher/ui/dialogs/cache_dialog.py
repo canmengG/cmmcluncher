@@ -102,7 +102,7 @@ class CacheDialog(ctk.CTkToplevel):
 
         checks = ctk.CTkFrame(outer, fg_color="transparent")
         checks.grid(row=2, column=0, sticky="ew", pady=(10, 4))
-        for category in CATEGORY_ORDER:
+        for idx, category in enumerate(CATEGORY_ORDER):
             variable = tk.BooleanVar(value=False)
             self._vars[category] = variable
             make_checkbox(
@@ -111,7 +111,7 @@ class CacheDialog(ctk.CTkToplevel):
                 variable,
                 font_family=self._font,
                 font_size=12,
-            ).pack(side="left", padx=(0, 16))
+            ).grid(row=idx // 3, column=idx % 3, sticky="w", padx=(0, 18), pady=2)
 
         self.detail_var = tk.StringVar(value="")
         make_label(
@@ -126,8 +126,8 @@ class CacheDialog(ctk.CTkToplevel):
         make_label(
             outer,
             (
-                "只清理启动器元数据缓存、已下载的 Forge 安装器、临时 natives "
-                "和游戏目录内未完成的 *.part 分片。\n"
+                "只清理启动器元数据缓存、内容图标缩略图、已下载的 Forge 安装器、"
+                "临时 natives 和游戏目录内未完成的 *.part 分片。\n"
                 "不会删除 versions、libraries、assets、resources、存档或配置。"
             ),
             font_family=self._font,

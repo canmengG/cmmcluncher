@@ -142,6 +142,32 @@ def apply_ttk_styles(root: tk.Misc, font_family: str) -> None:
     )
     style.map("Modern.Treeview.Heading", background=[("active", border)])
 
+    style.configure(
+        "ContentIcon.Treeview",
+        background=input_bg,
+        fieldbackground=input_bg,
+        foreground=text_fg,
+        borderwidth=0,
+        relief="flat",
+        rowheight=34,
+        font=(font_family, 9),
+    )
+    style.map(
+        "ContentIcon.Treeview",
+        background=[("selected", select_bg)],
+        foreground=[("selected", text_fg)],
+    )
+    style.configure(
+        "ContentIcon.Treeview.Heading",
+        background=card_alt,
+        foreground=muted_fg,
+        relief="flat",
+        borderwidth=0,
+        padding=(8, 6),
+        font=(font_family, 9, "bold"),
+    )
+    style.map("ContentIcon.Treeview.Heading", background=[("active", border)])
+
 
 def configure_textbox_tags(textbox: ctk.CTkTextbox) -> None:
     """Apply resolved hex colors to log textbox tags (must refresh on theme change)."""
@@ -378,6 +404,9 @@ def make_treeview(
     height: int = 6,
     stretch_columns: tuple[str, ...] = (),
     horizontal_scroll: bool = False,
+    show_tree_column: bool = False,
+    tree_heading: tuple[str, int, str] | None = None,
+    style_name: str = "Modern.Treeview",
 ) -> tuple[ctk.CTkFrame, ttk.Treeview, ctk.CTkScrollbar]:
     """Wrap ttk.Treeview and CTkScrollbar inside a rounded border container."""
     container = ctk.CTkFrame(
@@ -393,11 +422,15 @@ def make_treeview(
     tree = ttk.Treeview(
         container,
         columns=columns,
-        show="headings",
+        show="tree headings" if show_tree_column else "headings",
         height=height,
         selectmode="browse",
-        style="Modern.Treeview",
+        style=style_name,
     )
+    if show_tree_column and tree_heading is not None:
+        t_text, t_width, t_anchor = tree_heading
+        tree.heading("#0", text=t_text)
+        tree.column("#0", width=t_width, minwidth=140, anchor=t_anchor, stretch=True)
     for key in columns:
         text, width, anchor = headings[key]
         tree.heading(key, text=text)
