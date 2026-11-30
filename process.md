@@ -1,12 +1,12 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
 - **更新时间**：2026-11-30（Asia/Shanghai）
-- **当前版本**：`0.9.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `solo/ui-modernize` `2195e26` 并发布 `0.9.0`）
-- **发布包**：`release\MinecraftLauncher-0.9.0-win64.zip`（14,291,474 字节 / 1019 条目；SHA-256 `93389B607F42A155E15E65785C5702AF77179323B89C61FD1526347C98FCCC7E`）
+- **当前版本**：`0.10.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.10.0` 全部 3 个增量并发布 `0.10.0`）
+- **发布包**：`release\MinecraftLauncher-0.10.0-win64.zip`（14,396,002 字节 / 1019 条目；SHA-256 `742B8EDC3593094ACF022D6F28AA5065D7DE3B2DAB4008667655138C74013F38`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
-- **当前结论**：**240 个单元/UI 冒烟/安全测试通过**，`compileall`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.9.0` 已打包，包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.9.0` 正常。微软 allowlist 已于 2026-11-03 生效（实网登录、1.20.1 启动与 `online-mode=true` 服务器通过）。
+- **当前结论**：**256 个单元/UI 冒烟/安全测试通过**，`compileall`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.10.0` 已打包，包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.10.0` 正常。微软 allowlist 已于 2026-11-03 生效（实网登录、1.20.1 启动与 `online-mode=true` 服务器通过）。
 
 > **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.8.0 的详尽实现说明、安全设计详述、历史问题清单与逐版本回归记录已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
@@ -34,7 +34,7 @@
 ### 0.3 新对话接手步骤
 
 1. 整文件读取本文件与 [AGENTS.md](AGENTS.md)（本机私有信息另见 `HANDOFF.local.md`）。
-2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**240 通过** + `compileall` + `preflight`）。
+2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**256 通过** + `compileall` + `preflight`）。
 3. 如需复核实机/CLI 基线，可用：
    - `py .\launcher.py --version` / `--account-info`
    - `py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --verify 1.20.1`
@@ -53,15 +53,16 @@
 | 0.7.0 | 完成 | 微软 OAuth 设备代码登录 + DPAPI 加密 `account.dat`（allowlist 已批，实网启动/正版服通过）、GitHub Actions CI + `ci.ps1` |
 | 0.8.0 | 完成 | 下载队列持久化（`queue.json` 原子落盘/重启暂停恢复/`全部继续`/4 类任务安全重校验）、CurseForge `manifest.json` 本地整合包导入（含手动清单回退） |
 | 0.9.0 | 完成 | CustomTkinter UI 现代化改版（左侧导航+队列页与角标、深浅色/跟随系统主题切换持久化、统一折叠日志抽屉、6 弹窗重设计、`mc_launcher/ui/` 模块化） |
+| 0.10.0 | 完成 | 玩家体验深化：按版本独立配置与直连/强停、已安装内容管理与手动更新原子替换、崩溃自动诊断与脱敏 ZIP 导出 |
 
-- **测试基线**：**250+ 个单元测试通过**，`compileall` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2`（`core/` 与 CLI 保持 100% 纯标准库）。
+- **测试基线**：**256 个单元测试通过**，`compileall` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2`（`core/` 与 CLI 保持 100% 纯标准库）。
 - **环境要点**：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3 + `--collect-data customtkinter`）；本地另有 Java 8/11/17/22/23/27；公开仓库 remote 为 SSH。
 
 ---
 
 ## 2. 交付物与关键路径
 
-- **发布包**：`release\MinecraftLauncher-0.9.0-win64.zip`（14,291,474 字节 / 1019 条目；SHA-256 `93389B607F42A155E15E65785C5702AF77179323B89C61FD1526347C98FCCC7E`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
+- **发布包**：`release\MinecraftLauncher-0.10.0-win64.zip`（14,396,002 字节 / 1019 条目；SHA-256 `742B8EDC3593094ACF022D6F28AA5065D7DE3B2DAB4008667655138C74013F38`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
 - **代码地图**：
   - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`pages/`、`dialogs/`）、兼容门面 `mc_launcher/app.py` / `mc_launcher/content_tab.py`、`mc_launcher/launcher.py`（CLI）
   - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`，仅 GUI 层）、`requirements-dev.txt`
@@ -81,13 +82,8 @@
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **0.10.0（玩家体验深化，3 个可评审增量后统一发版）**：
-   - 增量 1 `solo/version-profiles`（已合入 `main` `0193bb4`）：按版本独立配置（`.mc-launcher-profile.json`）+ 启动增强；
-   - 增量 2 `solo/installed-content`（已合入 `main` `f1413b8`）：内容页「已安装管理」（4 类目录启用/禁用/删除 + 手动检查更新与 SHA-1 原子替换）；
-   - 增量 3 `solo/crash-diagnostics`（已完成待评审合入 `main`）：崩溃自动诊断（规则引擎 + 疑似模组提取）+ 脱敏诊断 ZIP 包导出 + CLI。
-   - 收尾发版：3 个增量全部审阅合并后，按发版门禁统一升至 `0.10.0`、更新 `README.md` 与截图。
-2. **0.11.0（下载与视觉提效）**：实时下载速度（MB/s）与 ETA；内容页异步图标缩略图（安全白名单 + 本地缓存）；浅色模式全页截图巡检（已去除 Java `lzma` 项）。
-3. **0.12.0 / 1.0.0 候选**：`content.py`/`window.py` 拆解、CI 接入 `preflight`/`ruff`/Tag 自动发版与只读更新提醒；多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网与 CurseForge 有 Key 实网验收。
+1. **0.11.0（下载与视觉提效）**：实时下载速度（MB/s）与 ETA；内容页异步图标缩略图（安全白名单 + 本地缓存）；浅色模式全页截图巡检（已去除 Java `lzma` 项）。
+2. **0.12.0 / 1.0.0 候选**：`content.py`/`window.py` 拆解、CI 接入 `preflight`/`ruff`/Tag 自动发版与只读更新提醒；多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网与 CurseForge 有 Key 实网验收。
 
 ### Backlog（触发式评估）
 - **下载体积/压缩优化（不直接上 `lzma`）**：仅当满足以下条件之一再重新评估，届时**优先评估 `zstd` 或 HTTP 层压缩，而不是直接上 `lzma`**：
@@ -99,7 +95,8 @@
 
 ## 4. 最近交接记录
 
-- **2026-11-30 `solo/crash-diagnostics`（0.10.0 增量 3，待评审合并）**：新增纯标准库 `mc_launcher/core/diagnostics.py`（日志/崩溃文件安全扫描、12 类规则引擎、疑似模组提取、令牌/UUID/系统用户名/玩家名/IP 脱敏与原子 ZIP 诊断包导出）、`CrashDiagnosticsDialog` 及日志栏「崩溃诊断…」按钮与非零退出自动弹窗；同步 CLI `--diagnose-crash` / `--crash-log` / `--export-diagnostics`；新增 `tests/test_diagnostics.py` 与 UI 冒烟覆盖。
+- **2026-11-30 `0.10.0` 发布**：合并 `solo/version-profiles`（`0193bb4`）、`solo/installed-content`（`f1413b8`）与 `solo/crash-diagnostics`（`07c2489`），`APP_VERSION` 升至 `0.10.0`，同步更新 `README.md`；256 测试、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.10.0-win64.zip`（14,396,002 字节 / 1019 条目，SHA-256 `742B8EDC3593094ACF022D6F28AA5065D7DE3B2DAB4008667655138C74013F38`），exe 冒烟标题 `Minecraft Launcher 0.10.0`。
+- **2026-11-30 `solo/crash-diagnostics`（0.10.0 增量 3，已合入 `main` `07c2489`）**：新增纯标准库 `mc_launcher/core/diagnostics.py`（日志/崩溃文件安全扫描、12 类规则引擎、疑似模组提取、令牌/UUID/系统用户名/玩家名/IP 脱敏与原子 ZIP 诊断包导出）、`CrashDiagnosticsDialog` 及日志栏「崩溃诊断…」按钮与非零退出自动弹窗；同步 CLI `--diagnose-crash` / `--crash-log` / `--export-diagnostics`；新增 `tests/test_diagnostics.py` 与 UI 冒烟覆盖。
 - **2026-11-30 `solo/installed-content`（0.10.0 增量 2，已合入 `main` `f1413b8`）**：新增 `mc_launcher/core/installed.py`、`InstalledContentPanel` 及 `ContentPage` 顶部「在线浏览 | 已安装管理」切换；支持 4 类目录扫描、`.disabled` 安全启停与 `.mc-launcher-content.json` 同步、手动检查更新（含 Modrinth `/version_files/update` 批量 SHA-1 识别）及经由 `TaskQueue` 的 `replace_path` 原子替换更新；同步 CLI `--installed-list` / `--installed-toggle` / `--installed-remove` / `--installed-check-updates`；250 项测试与 `ci.ps1` 通过。
 - **2026-11-30 `solo/version-profiles`（0.10.0 增量 1，已合入 `main` `0193bb4`）**：新增 `mc_launcher/core/profiles.py`、`VersionProfileDialog` 与启动页「版本设置…」/「结束游戏」，扩展 `LaunchOptions` 与 `build_launch_plan` 支持自定义 JVM 参数（保留 Windows 反斜杠路径并防注入）、独立内存/Java、分辨率/全屏、直连服务器（1.20+ `--quickPlayMultiplayer` / 旧版 `--server` + `--port`）及 `stop_game` 强行终止；同步 CLI `--profile-show` / `--jvm-args` / `--width` / `--height` / `--fullscreen` / `--quick-play-server`；修复 `window.py` 遗漏 `core.launch` 顶层导入；246 项测试与 `ci.ps1` 通过。
 
