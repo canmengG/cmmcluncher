@@ -58,6 +58,7 @@ from ..icon_loader import AsyncIconLoader, _TYPE_LETTERS
 from ..theme import (
     ACCENT,
     ACCENT_HOVER,
+    ACCENT_SOFT,
     BLUE,
     BORDER,
     CARD,
@@ -67,6 +68,7 @@ from ..theme import (
     MUTED,
     RADIUS_CONTROL,
     RED,
+    SELECT_BG,
     TEXT,
     YELLOW,
     make_button,
@@ -201,8 +203,8 @@ class ContentPage(ctk.CTkFrame):
             height=30,
             corner_radius=RADIUS_CONTROL,
             fg_color=INPUT,
-            selected_color=ACCENT,
-            selected_hover_color=ACCENT_HOVER,
+            selected_color=ACCENT_SOFT,
+            selected_hover_color=SELECT_BG,
             unselected_color=CARD,
             unselected_hover_color=CARD_HOVER,
             text_color=TEXT,
@@ -424,9 +426,9 @@ class ContentPage(ctk.CTkFrame):
 
     def _build_detail(self, parent=None) -> None:
         card = make_card(parent or self.browse_frame)
-        card.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        card.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         body = ctk.CTkFrame(card, fg_color="transparent")
-        body.pack(fill="x", padx=16, pady=12)
+        body.pack(fill="x", padx=16, pady=10)
         body.grid_columnconfigure(1, weight=1)
 
         header_block = ctk.CTkFrame(body, fg_color="transparent")
@@ -435,8 +437,8 @@ class ContentPage(ctk.CTkFrame):
 
         self.detail_icon_frame = ctk.CTkFrame(
             header_block,
-            width=64,
-            height=64,
+            width=60,
+            height=60,
             fg_color=CARD_ALT,
             border_color=BORDER,
             border_width=1,

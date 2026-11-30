@@ -78,12 +78,12 @@ class QueuePage(ctk.CTkFrame):
         list_card.grid_columnconfigure(0, weight=1)
 
         headings = {
-            "state": ("状态", 85, "center"),
-            "task": ("任务", 280, "w"),
-            "progress": ("进度", 75, "center"),
-            "speed_eta": ("速度 / 剩余", 150, "center"),
-            "size": ("大小", 130, "center"),
-            "message": ("信息", 220, "w"),
+            "state": ("状态", 74, "center"),
+            "task": ("任务", 210, "w"),
+            "progress": ("进度", 68, "center"),
+            "speed_eta": ("速度 / 剩余", 142, "center"),
+            "size": ("大小", 124, "center"),
+            "message": ("信息", 180, "w"),
         }
         table_box, self.tree, _scroll = make_treeview(
             list_card,

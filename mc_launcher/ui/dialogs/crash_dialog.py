@@ -17,7 +17,7 @@ from ...core.diagnostics import CrashReport, format_crash_report, redact_text
 from ...core.errors import LauncherError
 from ..theme import (
     ACCENT,
-    ACCENT_HOVER,
+    ACCENT_SOFT,
     BG,
     BLUE,
     BORDER,
@@ -27,6 +27,7 @@ from ..theme import (
     MUTED,
     RADIUS_CONTROL,
     RED,
+    SELECT_BG,
     TEXT,
     YELLOW,
     apply_window_icon,
@@ -125,8 +126,8 @@ class CrashDiagnosticsDialog(ctk.CTkToplevel):
             height=32,
             corner_radius=RADIUS_CONTROL,
             fg_color=INPUT,
-            selected_color=ACCENT,
-            selected_hover_color=ACCENT_HOVER,
+            selected_color=ACCENT_SOFT,
+            selected_hover_color=SELECT_BG,
             unselected_color=CARD,
             unselected_hover_color=CARD_HOVER,
             text_color=TEXT,

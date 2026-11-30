@@ -1,6 +1,12 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter`）。**0.10.0 已发布**：在 0.9.0 基础上完成 **玩家体验深化**（按版本独立配置、已安装内容管理与更新、崩溃自动诊断与脱敏导出），并保留 0.9.0 及以前全部能力：
+一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。当前发布版本为 `0.10.0`，**0.11.0（下载与视觉提效）已完成功能增量待合并发版**，涵盖以下新增与已有能力：
+
+- **实时下载速度与剩余时间 ETA（0.11.0）**：在纯标准库 `core/net.py` 抽离暂停感知的滑动窗口 `SpeedTracker` 与 `format_speed` / `format_eta`，全面接入下载队列页（「速度 / 剩余」列 + 顶部总速率）、游戏/加载器下载页、内容页直装（含整合包）与 Java 运行时弹窗。
+- **内容页异步图标缩略图与安全缓存（0.11.0）**：`core/icons.py` 仅允许 HTTPS 与独立 `ICON_HOSTS` 图标域名白名单，流式限长 2 MB 并严格校验 PNG/JPEG/WebP/GIF 魔数；原子写入 `%APPDATA%\MinecraftLauncher\cache\icons\`（50 MB / 500 张 / 30 天 TTL 自动淘汰），并纳入「缓存清理…」与 CLI `--clean-cache icons` 管理；GUI 层通过 `pillow==12.0.0` 异步圆角缩放并在主线程渲染列表 24×24 与详情 56×56 图标（缺失 Pillow 时自动降级占位图）。
+- **浅色模式全页巡检与视觉修复（0.11.0）**：统一提升浅色主色与分段切换器对比度，补齐弹窗与 Treeview 主题实时同步，完成全页浅色截图巡检并新增浅色模式代表截图。
+
+0.10.0 已包含能力：
 
 - **按版本独立配置与启动增强（0.10.0）**：启动页新增「版本设置…」（`versions/<版本>/.mc-launcher-profile.json`），支持独立内存、独立 Java、自定义 JVM 参数（含 G1GC / Aikar / ZGC 预设）、自定义分辨率/全屏、直连服务器（1.20+ `--quickPlayMultiplayer` / 旧版 `--server` + `--port`）；游戏运行中支持「结束游戏」强行终止进程。
 - **已安装内容管理与手动更新（0.10.0）**：内容页顶部新增「在线浏览 | 已安装管理」切换，扫描 `mods/`、`resourcepacks/`、`shaderpacks/` 与世界 `datapacks/`，支持 `.disabled` 安全启停与删除、手动检查更新（含 Modrinth SHA-1 批量识别）及经由下载队列的 SHA-1 原子替换。
@@ -85,9 +91,13 @@
 
 ![启动界面](screenshots/ui.png)
 
+![启动界面（浅色模式）](screenshots/ui-light.png)
+
 ![下载界面](screenshots/download-tab.png)
 
 ![内容下载中心](screenshots/content-tab.png)
+
+![内容下载中心（浅色模式）](screenshots/content-light.png)
 
 ![下载队列](screenshots/queue-page.png)
 
@@ -211,6 +221,11 @@
     - 访问令牌只用于启动命令和认证请求，不写入 `config.json`/日志；启动命令日志中的 `--accessToken` 会被替换为 `<redacted>`；
     - 刷新令牌写入 `%APPDATA%\MinecraftLauncher\account.dat`，使用 Windows DPAPI（当前用户）加密；DPAPI 不可用时只保留内存会话，不落明文；
     - 退出登录删除令牌文件；登录失败/刷新失败保持离线回退，不会破坏已安装版本。
+
+18. **内容图标缩略图（0.11.0）**：
+    - 使用独立的 `ICON_HOSTS`（`cdn.modrinth.com`、`cdn-raw.modrinth.com`、`media.forgecdn.net`、`mediafilez.forgecdn.net`、`edge.forgecdn.net`），与游戏版本下载主机和内容安装包主机分离，强制 HTTPS 与 `strict_redirects=True`；
+    - 图标响应上限 2 MB，按二进制魔数严格校验 PNG / JPEG / WebP / GIF（拒绝 HTML / SVG 等非位图），并在 GUI 解码前检查像素上限防止解压炸弹；
+    - 磁盘缓存位于 `%APPDATA%\MinecraftLauncher\cache\icons\`（上限 50 MB / 500 张 / 30 天 TTL），支持「缓存清理…」与 CLI `--clean-cache icons` 一键清理。
 
 > 镜像/CDN 的可用性由第三方提供。SHA-1 能防止传输损坏和错误文件，但不能替代对下载源本身的信任；如果你只信任 Mojang，请在下载页切换到“Mojang 官方源”。
 
@@ -463,7 +478,7 @@ py .\launcher.py --cache-info
 py .\launcher.py --game-dir "D:\game\.minecraft" --cache-info
 py .\launcher.py --game-dir "D:\game\.minecraft" `
   --clean-cache partial --yes
-py .\launcher.py --clean-cache manifests --yes   # 类别：manifests/installers/natives/partial/all
+py .\launcher.py --clean-cache manifests --yes   # 类别：manifests/icons/installers/natives/partial/all
 ```
 
 Java 运行时：
@@ -757,7 +772,7 @@ py .\launcher.py
 
 ## 从源码运行与构建
 
-需要 Python 3.10+ 和 Tkinter；GUI 依赖固定在 `requirements.txt`（`customtkinter==5.2.2`），CLI 与 `mc_launcher/core/` 保持纯 Python 标准库：
+需要 Python 3.10+ 和 Tkinter；GUI 依赖固定在 `requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`），CLI 与 `mc_launcher/core/` 保持纯 Python 标准库：
 
 ```powershell
 py -m pip install -r requirements.txt

@@ -628,8 +628,8 @@ class LauncherApp(ctk.CTk):
             height=30,
             corner_radius=RADIUS_CONTROL,
             fg_color=INPUT,
-            selected_color=ACCENT,
-            selected_hover_color=ACCENT_HOVER,
+            selected_color=ACCENT_SOFT,
+            selected_hover_color=SELECT_BG,
             unselected_color=CARD,
             unselected_hover_color=CARD_HOVER,
             text_color=TEXT,
@@ -788,7 +788,12 @@ class LauncherApp(ctk.CTk):
         for page in (self.download_page, self.content_page, self.queue_page):
             if hasattr(page, "refresh_theme"):
                 page.refresh_theme()
-        for dialog in (self._version_dialog, self._java_dialog, self._crash_dialog):
+        for dialog in (
+            self._version_dialog,
+            self._cache_dialog,
+            self._java_dialog,
+            self._crash_dialog,
+        ):
             if dialog is not None:
                 try:
                     if dialog.winfo_exists() and hasattr(dialog, "refresh_theme"):

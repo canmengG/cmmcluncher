@@ -95,6 +95,7 @@
 
 ## 4. 最近交接记录
 
+- **2026-11-30 `solo/light-theme-audit`（0.11.0 增量 3，待合并）**：巡检并修复浅色模式视觉问题（提升 `theme.py` 浅色 `ACCENT` 对比度、统一 `CTkSegmentedButton` 为 `ACCENT_SOFT`+`TEXT` 高对比、补齐 `CacheDialog.refresh_theme` 与 `window.py` 弹窗广播、收敛 `QueuePage` 列宽避免裁切及消除 `clam` Treeview 深色白边）；刷新 `screenshots/content-tab.png`、`queue-page.png` 并新增脱敏浅色代表图 `ui-light.png`、`content-light.png`；更新 `README.md` 与 `tests/test_ui_smoke.py` 双向主题切换测试。0.11.0 全部 3 个堆叠 `solo/*` 分支已完成待用户审批合并 `main` 并执行发版门禁。
 - **2026-11-30 `solo/content-thumbnails`（0.11.0 增量 2，待合并）**：新增纯标准库 `core/icons.py`（独立 `ICON_HOSTS` 白名单、2 MB 限流、PNG/JPEG/WebP/GIF 魔数校验、`cache/icons/` 50 MB / 500 张 / 30 天 TTL 缓存与 `core/cache.py` `icons` 分类清理）；GUI 层固定引入 `pillow==12.0.0`（`ui/icon_loader.py`，主线程创建 Tk 图像与像素炸弹防护，缺失时降级占位图），内容页列表（24×24）与详情卡片（56×56）异步加载；新增 `tests/test_icons.py` 并扩展 AST 边界校验禁 `core/` 与 CLI 导入 `PIL`。
 - **2026-11-30 `solo/download-speed-eta`（0.11.0 增量 1，待合并）**：在 `core/net.py` 新增纯标准库 `SpeedTracker` / `SpeedMetrics` / `format_speed` / `format_eta`，接入 `TaskQueue`、`install.py`、`java_runtime.py` 与 4 个 GUI 下载界面（队列页新增「速度 / 剩余」列与总速率汇总，下载页、内容页直装与 Java 弹窗显示实时速度与 ETA）；新增 `tests/test_speed_eta.py`。
 - **2026-11-30 `0.10.0` 发布**：合并 `solo/version-profiles`（`0193bb4`）、`solo/installed-content`（`f1413b8`）与 `solo/crash-diagnostics`（`07c2489`），`APP_VERSION` 升至 `0.10.0`，同步更新 `README.md`；256 测试、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.10.0-win64.zip`（14,396,002 字节 / 1019 条目，SHA-256 `742B8EDC3593094ACF022D6F28AA5065D7DE3B2DAB4008667655138C74013F38`），exe 冒烟标题 `Minecraft Launcher 0.10.0`。

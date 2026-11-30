@@ -380,6 +380,53 @@ class LauncherUiSmokeTests(unittest.TestCase):
                 finally:
                     self._destroy_app(app)
 
+    def test_bidirectional_theme_refresh_across_pages_and_dialogs(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            with self._run_with_isolated_env(
+                tmp, {"game_dir": str(mc_root), "appearance_mode": "dark"}
+            ):
+                app = LauncherApp()
+                dialogs = []
+                try:
+                    app.withdraw()
+                    app._load_game_dir(mc_root)
+                    app.update()
+
+                    ver_dlg = VersionManagerDialog(app)
+                    cache_dlg = CacheDialog(app)
+                    java_dlg = JavaRuntimeDialog(app)
+                    crash_report = diagnose_crash(
+                        game_dir=mc_root,
+                        version_id="1.20.1",
+                        exit_code=1,
+                        log_lines=["java.lang.OutOfMemoryError: Java heap space"],
+                    )
+                    crash_dlg = CrashDiagnosticsDialog(app, report=crash_report)
+                    app._version_dialog = ver_dlg
+                    app._cache_dialog = cache_dlg
+                    app._java_dialog = java_dlg
+                    app._crash_dialog = crash_dlg
+                    dialogs.extend([ver_dlg, cache_dlg, java_dlg, crash_dlg])
+
+                    for mode in ("light", "dark", "light"):
+                        app.set_appearance_mode(mode, save=False)
+                        for page in ("launch", "download", "content", "queue"):
+                            app.show_page(page)
+                            app.update()
+                        self.assertEqual(app.appearance_mode, mode)
+                        for dlg in dialogs:
+                            self.assertTrue(dlg.winfo_exists())
+                finally:
+                    for dlg in dialogs:
+                        try:
+                            if dlg.winfo_exists():
+                                dlg.destroy()
+                        except Exception:
+                            pass
+                    self._destroy_app(app)
+
 
 if __name__ == "__main__":
     unittest.main()

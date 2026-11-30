@@ -29,8 +29,8 @@ BORDER = ("#d4dce7", "#293241")
 TEXT = ("#161b22", "#e6edf3")
 MUTED = ("#57606a", "#8b949e")
 SUBTLE = ("#6e7781", "#6e7681")
-ACCENT = ("#2ea043", "#58d36c")
-ACCENT_HOVER = ("#258538", "#76e589")
+ACCENT = ("#1a7f37", "#58d36c")
+ACCENT_HOVER = ("#15692d", "#76e589")
 ACCENT_TEXT = ("#ffffff", "#08130a")
 ACCENT_SOFT = ("#dafbe1", "#1d3b24")
 RED = ("#cf222e", "#ff6b6b")
@@ -121,6 +121,9 @@ def apply_ttk_styles(root: tk.Misc, font_family: str) -> None:
         background=input_bg,
         fieldbackground=input_bg,
         foreground=text_fg,
+        bordercolor=input_bg,
+        lightcolor=input_bg,
+        darkcolor=input_bg,
         borderwidth=0,
         relief="flat",
         rowheight=28,
@@ -135,6 +138,9 @@ def apply_ttk_styles(root: tk.Misc, font_family: str) -> None:
         "Modern.Treeview.Heading",
         background=card_alt,
         foreground=muted_fg,
+        bordercolor=border,
+        lightcolor=card_alt,
+        darkcolor=card_alt,
         relief="flat",
         borderwidth=0,
         padding=(8, 6),
@@ -147,6 +153,9 @@ def apply_ttk_styles(root: tk.Misc, font_family: str) -> None:
         background=input_bg,
         fieldbackground=input_bg,
         foreground=text_fg,
+        bordercolor=input_bg,
+        lightcolor=input_bg,
+        darkcolor=input_bg,
         borderwidth=0,
         relief="flat",
         rowheight=34,
@@ -161,6 +170,9 @@ def apply_ttk_styles(root: tk.Misc, font_family: str) -> None:
         "ContentIcon.Treeview.Heading",
         background=card_alt,
         foreground=muted_fg,
+        bordercolor=border,
+        lightcolor=card_alt,
+        darkcolor=card_alt,
         relief="flat",
         borderwidth=0,
         padding=(8, 6),

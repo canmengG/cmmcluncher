@@ -152,6 +152,9 @@ class CacheDialog(ctk.CTkToplevel):
             buttons, "关闭", self._close, primary=True, font_family=self._font, width=84
         ).pack(side="right")
 
+    def refresh_theme(self) -> None:
+        self.tree.update_idletasks()
+
     def reload(self) -> None:
         self._usages = scan_cache(self.owner.root_info)
         self.tree.delete(*self.tree.get_children())
