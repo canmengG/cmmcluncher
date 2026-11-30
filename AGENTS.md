@@ -23,7 +23,7 @@ Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（Python 3.13，Py
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1                     # unittest + compileall + preflight
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\preflight.ps1          # 安全/脱敏/文档行数检查
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\preflight.ps1 -Release # 发版全门禁（含 zip 内 README 与 exe 冒烟）
-py -m unittest discover -v                                                           # 基线：236 个测试通过
+py -m unittest discover -v                                                           # 基线：240 个测试通过
 py -m compileall -q mc_launcher tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1                      # dist + release zip
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -NoZip               # 只构建
@@ -40,7 +40,7 @@ py .\launcher.py --version
 2. 复杂或跨模块任务先输出计划（目标 / 非目标 / 涉及文件 / 验收命令）并经用户确认。
 3. 从 `main` 开分支 `solo/<主题>`（小修由用户同意后可直接 `main`）；一次只做一个可评审增量。
 4. 开发中及时将关键结论写入 `process.md`；接近上下文上限时优先收尾，不依赖聊天历史。
-5. 提交前必须运行 `.\ci.ps1`（236+ 测试通过、`compileall` 通过、`scripts/preflight.ps1` 通过）。
+5. 提交前必须运行 `.\ci.ps1`（240+ 测试通过、`compileall` 通过、`scripts/preflight.ps1` 通过）。
 6. 改动若影响用户行为或命令行参数，同步更新 [README.md](README.md) 与 [process.md](process.md)；注意 `README.md` 会被打进发布包，发版前更新 `README.md` 并跑 `build.ps1`。
 7. 推送 `solo/<主题>` 分支并向用户汇报结果与 diff，由用户确认合并 `main` 与发版时机。
 
@@ -56,16 +56,16 @@ py .\launcher.py --version
 
 ## 代码地图
 
-- `mc_launcher/app.py` / `mc_launcher/content_tab.py`：Tkinter UI（启动 / 下载 / 内容 / 队列 / 各对话框）
-- `mc_launcher/launcher.py`：CLI
+- `mc_launcher/ui/`：CustomTkinter 模块化 UI（`theme.py`、`window.py`、`pages/`、`dialogs/`）；`mc_launcher/app.py` / `mc_launcher/content_tab.py` 为兼容门面；依赖固定于 `requirements.txt`（`customtkinter==5.2.2`）
+- `mc_launcher/launcher.py`：CLI（纯标准库）
 - `mc_launcher/core/`：纯标准库核心层（`msauth`、`secure_store`、`net`、`install`、`loaders`、`modpack`、`content`、`taskqueue`、`launch`、`version`、`version_admin`、`java_runtime`、`cache`、`mirrors`、`settings` 等）
 - `scripts/preflight.ps1` / `ci.ps1` / `build.ps1`：本地预检、CI 复现与打包脚本
-- `tests/`：unittest；`tests/manual_download_check.py` 是手工联网检查，不被自动收集
+- `tests/`：unittest（含 `test_ui_smoke.py`）；`tests/manual_download_check.py` 是手工联网检查，不被自动收集
 
 ## 必须遵守
 
 1. 改动前先读 `process.md`；改动后同步 `process.md` 与 `README.md`（若影响行为或验收）。
-2. 提交前跑完整测试、`compileall` 与 `scripts/preflight.ps1`；保持基线 236 个测试全通过。
+2. 提交前跑完整测试、`compileall` 与 `scripts/preflight.ps1`；保持基线 240 个测试全通过。
 3. **不要提交**任何真实 client ID、`account.dat`、`%APPDATA%\MinecraftLauncher\config.json`、`HANDOFF.local.md` 或截图中的真实账户名；文档使用 `<client-id>`/`<玩家名>` 占位符。
 4. 修改下载/认证相关代码时保持现有安全约束：HTTPS、主机允许列表、重定向校验、公网地址检查、SHA-1 校验、ZIP 路径穿越防护；不要新增 `shell=True`、`verify=False` 或明文令牌落盘。
 5. 微软登录依赖已获批的 Azure client ID（本机在 `%APPDATA%\MinecraftLauncher\config.json`）；刷新令牌经 Windows DPAPI 存在 `account.dat`。登录/启动验收不要反复提交 Mojang 审核。

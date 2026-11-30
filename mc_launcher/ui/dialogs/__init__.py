@@ -1,0 +1,17 @@
+"""Modal dialogs for Minecraft Launcher UI."""
+
+from .cache_dialog import CacheDialog
+from .cf_key import CurseForgeKeyDialog
+from .java_links import JavaLinksDialog
+from .java_runtime import JavaRuntimeDialog
+from .ms_login import MicrosoftLoginDialog
+from .version_manager import VersionManagerDialog
+
+__all__ = [
+    "CacheDialog",
+    "CurseForgeKeyDialog",
+    "JavaLinksDialog",
+    "JavaRuntimeDialog",
+    "MicrosoftLoginDialog",
+    "VersionManagerDialog",
+]

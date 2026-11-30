@@ -1,0 +1,245 @@
+"""Smoke tests for the CustomTkinter UI shell, theme persistence, queue restore, and dialogs."""
+
+from __future__ import annotations
+
+import ast
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from mc_launcher.core.java_runtime import manual_java_links
+from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
+from mc_launcher.core.paths import ensure_game_root
+from mc_launcher.core.taskqueue import (
+    TaskQueue,
+    install_task_spec,
+    queue_state_path,
+)
+from mc_launcher.ui.dialogs import (
+    CacheDialog,
+    CurseForgeKeyDialog,
+    JavaLinksDialog,
+    JavaRuntimeDialog,
+    MicrosoftLoginDialog,
+    VersionManagerDialog,
+)
+from mc_launcher.ui.window import LauncherApp
+
+
+class LauncherUiSmokeTests(unittest.TestCase):
+    def _create_temp_minecraft(self, base: Path) -> Path:
+        root = base / ".minecraft"
+        ensure_game_root(root)
+        version_dir = root / "versions" / "1.20.1"
+        version_dir.mkdir(parents=True, exist_ok=True)
+        (version_dir / "1.20.1.json").write_text(
+            json.dumps(
+                {
+                    "id": "1.20.1",
+                    "type": "release",
+                    "mainClass": "net.minecraft.client.main.Main",
+                    "javaVersion": {"majorVersion": 17},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (version_dir / "1.20.1.jar").write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+        return root
+
+    def _run_with_isolated_env(self, tmpdir: Path, preconfigure: dict | None = None):
+        appdata = tmpdir / "appdata"
+        appdata.mkdir(parents=True, exist_ok=True)
+        cfg_dir = appdata / "MinecraftLauncher"
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+        if preconfigure is not None:
+            (cfg_dir / "config.json").write_text(
+                json.dumps(preconfigure, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        return mock.patch.dict(os.environ, {"APPDATA": str(appdata)})
+
+    def _destroy_app(self, app: LauncherApp) -> None:
+        app._closing = True
+        try:
+            app.task_queue.stop(timeout=2.0, preserve_pending=True)
+        except Exception:
+            pass
+        try:
+            app.content_page.shutdown()
+        except Exception:
+            pass
+        try:
+            for after_id in app.tk.splitlist(app.tk.call("after", "info")):
+                try:
+                    app.after_cancel(after_id)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        try:
+            app.destroy()
+        except Exception:
+            pass
+
+    def test_sidebar_navigation_theme_persistence_and_log_drawer(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            with self._run_with_isolated_env(
+                tmp,
+                {
+                    "game_dir": str(mc_root),
+                    "appearance_mode": "dark",
+                    "download_loader": "NeoForge",
+                },
+            ):
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    app.update()
+
+                    # Verify fixed NeoForge/Quilt loader restoration and default collapsed drawer
+                    self.assertEqual(app.dl_loader_var.get(), "NeoForge")
+                    self.assertFalse(app._log_expanded)
+
+                    # Switch across all 4 sidebar pages
+                    for page in ("download", "content", "queue", "launch"):
+                        app.show_page(page)
+                        app.update()
+                        self.assertEqual(app._current_page, page)
+
+                    # Switch appearance mode and confirm config persistence
+                    app.set_appearance_mode("light", save=True)
+                    app.update()
+                    self.assertEqual(app.appearance_mode, "light")
+                    saved = json.loads(app._config_file().read_text(encoding="utf-8"))
+                    self.assertEqual(saved["appearance_mode"], "light")
+
+                    app.set_appearance_mode("system", save=True)
+                    app.update()
+                    self.assertEqual(app.appearance_mode, "system")
+
+                    # Collapsible log drawer toggle + logging + clear
+                    app.toggle_log_drawer(True)
+                    app.update()
+                    self.assertTrue(app._log_expanded)
+                    app._append_log("Smoke test log entry", "info")
+                    app.update()
+                    self.assertGreaterEqual(app._log_count, 1)
+                    self.assertIn("Smoke test log entry", app.log_preview_var.get())
+
+                    app._clear_log()
+                    app.update()
+                    self.assertEqual(app._log_count, 0)
+
+                    app.toggle_log_drawer(False)
+                    app.update()
+                    self.assertFalse(app._log_expanded)
+                finally:
+                    self._destroy_app(app)
+
+    def test_restored_queue_updates_badge_and_queue_page(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
+                state_file = queue_state_path()
+                spec = install_task_spec(
+                    game_root=mc_root,
+                    source_id=DEFAULT_SOURCE_ID,
+                    version_id="1.20.1",
+                    loader="vanilla",
+                )
+                def _blocking_runner(ctx):
+                    while not ctx.cancel.is_set():
+                        ctx.cancel.wait(0.05)
+
+                seed_queue = TaskQueue(max_concurrent=1, state_path=state_file)
+                seed_queue.add(
+                    "install",
+                    "安装 1.20.1",
+                    str(mc_root),
+                    _blocking_runner,
+                    spec=spec,
+                )
+                seed_queue.stop(timeout=2.0, preserve_pending=True)
+
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    app.update()
+                    self.assertEqual(app.task_queue.restored_count, 1)
+                    self.assertEqual(app.queue_badge_label.cget("text"), "1")
+                    app.show_page("queue")
+                    app.update()
+                    self.assertEqual(
+                        str(app.queue_page.resume_all_button.cget("state")),
+                        "normal",
+                    )
+                finally:
+                    self._destroy_app(app)
+
+                reloaded = json.loads(state_file.read_text(encoding="utf-8"))
+                self.assertEqual(len(reloaded.get("tasks", [])), 1)
+
+    def test_all_six_dialogs_open_and_close_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    app._load_game_dir(mc_root)
+                    app.update()
+
+                    for dlg in (
+                        VersionManagerDialog(app),
+                        CacheDialog(app),
+                        JavaRuntimeDialog(app),
+                        JavaLinksDialog(app, app, manual_java_links()),
+                        MicrosoftLoginDialog(app, initial_client_id="00000000-0000-0000-0000-000000000000"),
+                        CurseForgeKeyDialog(app, current="", font_family=app._font_family),
+                    ):
+                        app.update()
+                        self.assertTrue(dlg.winfo_exists())
+                        if hasattr(dlg, "_on_close"):
+                            dlg._on_close()
+                        else:
+                            dlg.destroy()
+                        app.update()
+                finally:
+                    self._destroy_app(app)
+
+    def test_facades_and_core_cli_boundary(self) -> None:
+        import mc_launcher.app as app_facade
+        import mc_launcher.content_tab as content_facade
+
+        self.assertIs(app_facade.LauncherApp, LauncherApp)
+        self.assertIs(content_facade.ContentTab, content_facade.ContentPage)
+
+        repo_root = Path(__file__).resolve().parent.parent
+        targets = list((repo_root / "mc_launcher" / "core").glob("*.py")) + [
+            repo_root / "mc_launcher" / "launcher.py"
+        ]
+        for file_path in targets:
+            tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        self.assertFalse(
+                            alias.name.startswith("customtkinter"),
+                            f"{file_path} imports customtkinter",
+                        )
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    self.assertFalse(
+                        node.module.startswith("customtkinter"),
+                        f"{file_path} imports from customtkinter",
+                    )
+
+
+if __name__ == "__main__":
+    unittest.main()

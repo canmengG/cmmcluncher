@@ -38,6 +38,7 @@ Write-Host "Building MinecraftLauncher.exe ..." -ForegroundColor Cyan
     --name MinecraftLauncher `
     --icon $Icon `
     --add-data "$Assets;assets" `
+    --collect-data customtkinter `
     $Entry
 
 if ($LASTEXITCODE -ne 0) {
