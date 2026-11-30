@@ -12,6 +12,7 @@ from .ui.dialogs import (
     JavaRuntimeDialog as _JavaRuntimeDialog,
     MicrosoftLoginDialog as _MicrosoftLoginDialog,
     VersionManagerDialog as _VersionManagerDialog,
+    VersionProfileDialog as _VersionProfileDialog,
 )
 
 __all__ = [
@@ -27,4 +28,5 @@ __all__ = [
     "_JavaRuntimeDialog",
     "_MicrosoftLoginDialog",
     "_VersionManagerDialog",
+    "_VersionProfileDialog",
 ]

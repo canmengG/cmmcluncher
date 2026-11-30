@@ -125,6 +125,10 @@ class LaunchOptions:
     natives_dir: Path | None = None
     window_width: int = 854
     window_height: int = 480
+    custom_resolution: bool = False
+    fullscreen: bool = False
+    custom_jvm_args: tuple[str, ...] = ()
+    quick_play_server: str = ""
     demo: bool = False
     check_writable: bool = True
     account: MicrosoftAccount | None = None

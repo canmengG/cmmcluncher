@@ -29,6 +29,7 @@ from ..core.install import (
     verify_plan,
 )
 from ..core.java import discover_java, pick_java, probe_java, required_java_major
+from ..core.launch import build_launch_plan, cleanup_plan, start_game, stop_game
 from ..core.loaders import (
     ForgeCatalog,
     LoaderBuild,
@@ -83,6 +84,11 @@ from ..core.paths import (
     normalize_game_root,
     version_game_dir,
 )
+from ..core.profiles import (
+    VersionProfile,
+    load_version_profile,
+    resolve_profile_launch_options,
+)
 from ..core.settings import resolve_client_id
 from ..core.taskqueue import (
     TaskQueue,
@@ -104,6 +110,7 @@ from .dialogs import (
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
     VersionManagerDialog,
+    VersionProfileDialog,
 )
 from .pages import ContentPage, DownloadPage, LaunchPage, QueuePage
 from .theme import (
@@ -231,6 +238,9 @@ class LauncherApp(ctk.CTk):
         self._dl_operation = ""
         self._dl_expected_version_id = ""
         self._version_dialog: VersionManagerDialog | None = None
+        self._profile_dialog: VersionProfileDialog | None = None
+        self._version_profile: VersionProfile = VersionProfile()
+        self._user_terminated = False
         self._cache_dialog: CacheDialog | None = None
         self._java_dialog: JavaRuntimeDialog | None = None
         self._java_warning_key: tuple | None = None
@@ -367,6 +377,7 @@ class LauncherApp(ctk.CTk):
         self.version_hint_var = tk.StringVar(
             value="选择游戏目录后自动扫描 versions 文件夹"
         )
+        self.profile_badge_var = tk.StringVar(value="")
         self.java_hint_var = tk.StringVar(value="尚未检测 Java")
         self.game_dir_hint_var = tk.StringVar(value="实际游戏目录：—")
 
@@ -926,6 +937,50 @@ class LauncherApp(ctk.CTk):
             self._version_dialog.reload()
             return
         self._version_dialog = VersionManagerDialog(self)
+
+    def _open_version_profile(self) -> None:
+        if self.selected_version is None:
+            messagebox.showwarning(
+                "还没有选择版本",
+                "请先选择游戏目录并等待版本扫描完成。",
+                parent=self,
+            )
+            return
+        if self._profile_dialog is not None:
+            try:
+                if self._profile_dialog.winfo_exists():
+                    self._profile_dialog.deiconify()
+                    self._profile_dialog.lift()
+                    self._profile_dialog.focus_set()
+                    return
+            except tk.TclError:
+                pass
+            self._profile_dialog = None
+        self._profile_dialog = VersionProfileDialog(
+            self, self.selected_version, self._version_profile
+        )
+
+    def _on_version_profile_saved(self, profile: VersionProfile) -> None:
+        self._version_profile = profile
+        self._refresh_profile_badge()
+        self._select_java_for_current_version()
+        if self._java_manual or (profile.enabled and profile.java_path):
+            self._update_java_hint()
+        summary_id = self.selected_version.version_id if self.selected_version else ""
+        if profile.enabled:
+            self._append_log(f"已更新 {summary_id} 的独立配置：{profile.summary_text()}", "info")
+        else:
+            self._append_log(f"{summary_id} 已切换回全局启动配置。", "muted")
+
+    def _refresh_profile_badge(self) -> None:
+        if not hasattr(self, "profile_badge_label"):
+            return
+        text = self._version_profile.summary_text() if self.selected_version else ""
+        self.profile_badge_var.set(text)
+        if text:
+            self.profile_badge_label.grid()
+        else:
+            self.profile_badge_label.grid_remove()
 
     def _open_cache_dialog(self) -> None:
         if self.process is not None or self._busy or self._dl_busy:
@@ -2154,6 +2209,7 @@ class LauncherApp(ctk.CTk):
         self.launch_button.configure(state=state)
         self.browse_game_button.configure(state=state)
         self.refresh_button.configure(state=state)
+        self.version_profile_button.configure(state=state)
         self.manage_versions_button.configure(state=state)
         self.version_combo.configure(state="disabled" if busy else "readonly")
         self.browse_java_button.configure(state=state)
@@ -2364,6 +2420,11 @@ class LauncherApp(ctk.CTk):
         if summary is None:
             return
         self.selected_version = summary
+        profile, profile_warning = load_version_profile(summary)
+        self._version_profile = profile
+        if profile_warning:
+            self._append_log(profile_warning, "warning")
+        self._refresh_profile_badge()
 
         size_text = "未知"
         loader = "原版"
@@ -2473,6 +2534,8 @@ class LauncherApp(ctk.CTk):
 
     def _update_java_hint(self) -> None:
         path_text = self.java_var.get().strip()
+        if self._version_profile.enabled and self._version_profile.java_path:
+            path_text = self._version_profile.java_path.strip()
         if not path_text:
             if self.required_java_major is not None:
                 self.java_hint_var.set(
@@ -2661,8 +2724,8 @@ class LauncherApp(ctk.CTk):
             messagebox.showerror("玩家名无效", str(exc), parent=self)
             return
         try:
-            memory = int(self.memory_var.get())
-            if not 512 <= memory <= 65536:
+            default_memory = int(self.memory_var.get())
+            if not 512 <= default_memory <= 65536:
                 raise ValueError
         except ValueError:
             messagebox.showerror(
@@ -2670,7 +2733,15 @@ class LauncherApp(ctk.CTk):
             )
             return
 
-        java_text = self.java_var.get().strip()
+        active_profile = (
+            self._version_profile if self._version_profile.enabled else VersionProfile()
+        )
+        memory = (
+            active_profile.memory_mb
+            if active_profile.memory_mb is not None
+            else default_memory
+        )
+        java_text = active_profile.java_path.strip() or self.java_var.get().strip()
         if not java_text:
             self._remind_missing_java("还没有选择 Java。")
             return
@@ -2720,6 +2791,20 @@ class LauncherApp(ctk.CTk):
                 "warning",
             )
 
+        try:
+            options = resolve_profile_launch_options(
+                username=username,
+                default_java_path=Path(self.java_var.get().strip() or java_text),
+                default_memory_mb=default_memory,
+                isolated=bool(self.isolation_var.get()),
+                profile=self._version_profile,
+                account=account,
+            )
+        except LauncherError as exc:
+            messagebox.showerror("版本设置无效", str(exc), parent=self)
+            return
+
+        self._user_terminated = False
         self._apply_account_state()
         self._save_config()
         self._set_busy(True, "正在准备启动…")
@@ -2728,16 +2813,11 @@ class LauncherApp(ctk.CTk):
         )
         self._append_log(
             f"准备启动 {self.selected_version.version_id}"
-            f"（{account_text}，内存：{memory} MB）",
+            f"（{account_text}，内存：{options.memory_mb} MB）",
             "info",
         )
-        options = LaunchOptions(
-            username=username,
-            java_path=java_path,
-            memory_mb=memory,
-            isolated=bool(self.isolation_var.get()),
-            account=account,
-        )
+        if active_profile.enabled:
+            self._append_log(active_profile.summary_text(), "muted")
         root = self.root_info
         summary = self.selected_version
 
@@ -2823,7 +2903,36 @@ class LauncherApp(ctk.CTk):
         self._active_plan = plan
         self._set_busy(True, "游戏运行中")
         self.launch_button.configure(text="游戏运行中", state="disabled")
+        if hasattr(self, "stop_game_button"):
+            self.stop_game_button.configure(state="normal", text="结束游戏")
+            self.stop_game_button.grid()
         self._append_log("游戏进程已启动。", "success")
+
+    def _stop_game(self) -> None:
+        proc = self.process
+        if proc is None or proc.poll() is not None:
+            return
+        if not messagebox.askyesno(
+            "结束游戏进程",
+            "确定要强制结束当前正在运行的游戏进程吗？未保存的世界进度可能会丢失。",
+            parent=self,
+        ):
+            return
+        self._user_terminated = True
+        if hasattr(self, "stop_game_button"):
+            self.stop_game_button.configure(state="disabled", text="正在结束…")
+        self._set_status("正在结束游戏…", YELLOW)
+        self._append_log("正在请求结束游戏进程…", "warning")
+
+        def worker() -> None:
+            clean = stop_game(proc, timeout=3.0)
+            self._post(
+                "log",
+                "游戏进程已结束。" if clean else "游戏进程已强行终止。",
+                "warning",
+            )
+
+        threading.Thread(target=worker, daemon=True, name="stop-game").start()
 
     def _event_game_log(self, line: str) -> None:
         text = line.rstrip("\r\n")
@@ -2838,8 +2947,14 @@ class LauncherApp(ctk.CTk):
         cleanup_plan(plan)
         self.process = None
         self._active_plan = None
+        if hasattr(self, "stop_game_button"):
+            self.stop_game_button.grid_remove()
         self._set_busy(False)
-        if code == 0:
+        if self._user_terminated:
+            self._user_terminated = False
+            self._set_status("已手动结束游戏", YELLOW)
+            self._append_log(f"游戏进程已由用户结束（退出代码 {code}）。", "warning")
+        elif code == 0:
             self._set_status("游戏已正常退出", ACCENT)
             self._append_log("游戏进程已退出（代码 0）。", "success")
         else:
@@ -2849,6 +2964,9 @@ class LauncherApp(ctk.CTk):
     def _event_launch_error(self, message: str) -> None:
         self.process = None
         self._active_plan = None
+        if hasattr(self, "stop_game_button"):
+            self.stop_game_button.grid_remove()
+        self._user_terminated = False
         self._set_busy(False, "启动失败")
         self._append_log(message, "error")
         if not self._closing:

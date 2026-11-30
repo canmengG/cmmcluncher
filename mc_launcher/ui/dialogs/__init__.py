@@ -6,6 +6,7 @@ from .java_links import JavaLinksDialog
 from .java_runtime import JavaRuntimeDialog
 from .ms_login import MicrosoftLoginDialog
 from .version_manager import VersionManagerDialog
+from .version_profile import VersionProfileDialog
 
 __all__ = [
     "CacheDialog",
@@ -14,4 +15,5 @@ __all__ = [
     "JavaRuntimeDialog",
     "MicrosoftLoginDialog",
     "VersionManagerDialog",
+    "VersionProfileDialog",
 ]

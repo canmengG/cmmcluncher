@@ -16,8 +16,14 @@ from .auth import offline_session, offline_uuid_hex, validate_username
 from .errors import LauncherError, VersionError
 from .models import GameRoot, LaunchOptions, LaunchPlan, VersionSummary
 from .paths import ensure_directory_writable, resolve_game_dir
+from .profiles import (
+    format_server_address,
+    supports_quick_play,
+    validate_server_address,
+)
 from .version import (
     AssetInfo,
+    base_game_version,
     find_client_jar,
     find_log_config,
     is_allowed,
@@ -235,6 +241,11 @@ def build_launch_plan(
             client_id = ""
         assets_index_id = assets.index_id or "legacy"
 
+        server_host, server_port = validate_server_address(options.quick_play_server)
+        quick_play_target = format_server_address(server_host, server_port)
+        resolved_game_ver = base_game_version(root, summary) or version_id
+        use_quick_play = bool(server_host) and supports_quick_play(resolved_game_ver)
+
         values = {
             "auth_player_name": username,
             "profile_name": username,
@@ -265,19 +276,25 @@ def build_launch_plan(
             "path": str(log_config) if log_config else "",
             "arch": "64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").endswith("64") else "32",
             "primary_jar": str(client_jar),
+            "quickPlayMultiplayer": quick_play_target,
         }
 
         features = {
             "is_demo_user": options.demo,
-            "has_custom_resolution": False,
-            "has_quick_plays_support": False,
+            "has_custom_resolution": bool(options.custom_resolution),
+            "has_quick_plays_support": use_quick_play,
             "is_quick_play_singleplayer": False,
-            "is_quick_play_multiplayer": False,
+            "is_quick_play_multiplayer": use_quick_play,
             "is_quick_play_realms": False,
         }
 
         memory = max(512, min(int(options.memory_mb), 65536))
         jvm_args: list[str] = [f"-Xms{min(512, memory)}M", f"-Xmx{memory}M"]
+        for extra_arg in options.custom_jvm_args:
+            text_arg = str(extra_arg)
+            if not text_arg or any(ord(ch) < 32 for ch in text_arg):
+                raise LauncherError("自定义 JVM 参数包含空值或控制字符。")
+            jvm_args.append(text_arg)
         arguments = version_data.get("arguments")
         if isinstance(arguments, dict):
             jvm_args.extend(
@@ -335,6 +352,18 @@ def build_launch_plan(
         _append_required(game_args, "--accessToken", access_token)
         _append_required(game_args, "--userType", user_type)
         _append_required(game_args, "--versionType", str(version_data.get("type") or "release"))
+        if options.custom_resolution:
+            _append_required(game_args, "--width", str(options.window_width))
+            _append_required(game_args, "--height", str(options.window_height))
+        if options.fullscreen:
+            _append_required(game_args, "--fullscreen")
+        if server_host:
+            if use_quick_play:
+                _append_required(game_args, "--quickPlayMultiplayer", quick_play_target)
+            else:
+                _append_required(game_args, "--server", server_host)
+                if server_port is not None:
+                    _append_required(game_args, "--port", str(server_port))
         if is_legacy:
             _append_required(game_args, "--userProperties", "{}")
 
@@ -391,3 +420,30 @@ def start_game(plan: LaunchPlan) -> subprocess.Popen[str]:
         bufsize=1,
         creationflags=creationflags,
     )
+
+
+def stop_game(process: subprocess.Popen[str], *, timeout: float = 3.0) -> bool:
+    """Terminate a running game process gently, falling back to ``kill()``.
+
+    Returns True when the process exited cleanly or before ``kill()`` was needed,
+    and False when ``kill()`` had to be invoked.
+    """
+    if process.poll() is not None:
+        return True
+    try:
+        process.terminate()
+    except OSError:
+        return process.poll() is not None
+    try:
+        process.wait(timeout=max(0.1, float(timeout)))
+        return True
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+        return False

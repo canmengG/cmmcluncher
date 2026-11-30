@@ -13,11 +13,13 @@ from unittest import mock
 from mc_launcher.core.java_runtime import manual_java_links
 from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
 from mc_launcher.core.paths import ensure_game_root
+from mc_launcher.core.profiles import profile_path
 from mc_launcher.core.taskqueue import (
     TaskQueue,
     install_task_spec,
     queue_state_path,
 )
+from mc_launcher.core.version import list_versions
 from mc_launcher.ui.dialogs import (
     CacheDialog,
     CurseForgeKeyDialog,
@@ -25,6 +27,7 @@ from mc_launcher.ui.dialogs import (
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
     VersionManagerDialog,
+    VersionProfileDialog,
 )
 from mc_launcher.ui.window import LauncherApp
 
@@ -185,10 +188,11 @@ class LauncherUiSmokeTests(unittest.TestCase):
                 reloaded = json.loads(state_file.read_text(encoding="utf-8"))
                 self.assertEqual(len(reloaded.get("tasks", [])), 1)
 
-    def test_all_six_dialogs_open_and_close_cleanly(self) -> None:
+    def test_all_dialogs_including_version_profile_save(self) -> None:
         with tempfile.TemporaryDirectory() as raw_tmp:
             tmp = Path(raw_tmp)
             mc_root = self._create_temp_minecraft(tmp)
+            summary = list_versions(ensure_game_root(mc_root))[0]
             with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
                 app = LauncherApp()
                 try:
@@ -211,6 +215,22 @@ class LauncherUiSmokeTests(unittest.TestCase):
                         else:
                             dlg.destroy()
                         app.update()
+
+                    app.selected_version = summary
+                    prof_dlg = VersionProfileDialog(app, summary=summary)
+                    app.update()
+                    self.assertTrue(prof_dlg.winfo_exists())
+                    prof_dlg.enabled_var.set(True)
+                    prof_dlg.override_mem_var.set(True)
+                    prof_dlg.memory_var.set("3072")
+                    prof_dlg.custom_res_var.set(True)
+                    prof_dlg.width_var.set("1280")
+                    prof_dlg.height_var.set("720")
+                    prof_dlg.server_var.set("mc.example.org:25565")
+                    prof_dlg._save()
+                    app.update()
+                    self.assertTrue(profile_path(summary).is_file())
+                    self.assertIn("3072 MB", app.profile_badge_var.get())
                 finally:
                     self._destroy_app(app)
 

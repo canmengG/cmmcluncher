@@ -7,6 +7,7 @@ import tkinter as tk
 import customtkinter as ctk
 
 from ..theme import (
+    ACCENT,
     MUTED,
     TEXT,
     IntStepper,
@@ -89,15 +90,23 @@ class LaunchPage(ctk.CTkFrame):
         version_buttons = ctk.CTkFrame(dir_body, fg_color="transparent")
         version_buttons.grid(row=3, column=2, sticky="e", padx=(8, 0), pady=4)
         owner.refresh_button = make_button(
-            version_buttons, "刷新", owner._refresh_versions, font_family=self._font, width=72
+            version_buttons, "刷新", owner._refresh_versions, font_family=self._font, width=64
         )
         owner.refresh_button.pack(side="left")
+        owner.version_profile_button = make_button(
+            version_buttons,
+            "版本设置…",
+            owner._open_version_profile,
+            font_family=self._font,
+            width=92,
+        )
+        owner.version_profile_button.pack(side="left", padx=(6, 0))
         owner.manage_versions_button = make_button(
             version_buttons,
             "版本管理…",
             owner._open_version_manager,
             font_family=self._font,
-            width=96,
+            width=92,
         )
         owner.manage_versions_button.pack(side="left", padx=(6, 0))
 
@@ -112,6 +121,17 @@ class LaunchPage(ctk.CTkFrame):
             anchor="w",
         )
         owner.version_hint_label.grid(row=4, column=1, columnspan=2, sticky="w", pady=(2, 0))
+
+        owner.profile_badge_label = make_label(
+            dir_body,
+            textvariable=owner.profile_badge_var,
+            font_family=self._font,
+            size=11,
+            text_color=ACCENT,
+            anchor="w",
+        )
+        owner.profile_badge_label.grid(row=5, column=1, columnspan=2, sticky="w", pady=(2, 0))
+        owner.profile_badge_label.grid_remove()
 
         # Card 2: Account, Java & runtime options
         env_card = make_card(self)
@@ -272,6 +292,19 @@ class LaunchPage(ctk.CTkFrame):
         )
         owner.status_label.grid(row=0, column=1, sticky="w")
 
+        owner.stop_game_button = make_button(
+            actions,
+            "结束游戏",
+            owner._stop_game,
+            danger=True,
+            width=104,
+            height=42,
+            font_family=self._font,
+            font_size=13,
+        )
+        owner.stop_game_button.grid(row=0, column=2, sticky="e", padx=(0, 10))
+        owner.stop_game_button.grid_remove()
+
         owner.launch_button = make_button(
             actions,
             "启动游戏",
@@ -282,4 +315,4 @@ class LaunchPage(ctk.CTkFrame):
             font_family=self._font,
             font_size=14,
         )
-        owner.launch_button.grid(row=0, column=2, sticky="e")
+        owner.launch_button.grid(row=0, column=3, sticky="e")

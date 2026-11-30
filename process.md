@@ -54,7 +54,7 @@
 | 0.8.0 | 完成 | 下载队列持久化（`queue.json` 原子落盘/重启暂停恢复/`全部继续`/4 类任务安全重校验）、CurseForge `manifest.json` 本地整合包导入（含手动清单回退） |
 | 0.9.0 | 完成 | CustomTkinter UI 现代化改版（左侧导航+队列页与角标、深浅色/跟随系统主题切换持久化、统一折叠日志抽屉、6 弹窗重设计、`mc_launcher/ui/` 模块化） |
 
-- **测试基线**：**240 个单元测试通过**（含 `tests/test_ui_smoke.py` 4 项），`compileall` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2`（`core/` 与 CLI 保持 100% 纯标准库）。
+- **测试基线**：**246 个单元测试通过**（新增 `tests/test_profiles.py` 6 项 + `tests/test_ui_smoke.py` 4 项），`compileall` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2`（`core/` 与 CLI 保持 100% 纯标准库）。
 - **环境要点**：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3 + `--collect-data customtkinter`）；本地另有 Java 8/11/17/22/23/27；公开仓库 remote 为 SSH。
 
 ---
@@ -65,8 +65,8 @@
 - **代码地图**：
   - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`pages/`、`dialogs/`）、兼容门面 `mc_launcher/app.py` / `mc_launcher/content_tab.py`、`mc_launcher/launcher.py`（CLI）
   - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`，仅 GUI 层）、`requirements-dev.txt`
-  - 核心层（纯标准库）：`mc_launcher/core/`（`msauth`、`secure_store`、`net`、`install`、`loaders`、`modpack`、`content`、`taskqueue`、`launch`、`version`、`version_admin`、`java`、`java_runtime`、`cache`、`mirrors`、`settings`、`paths`、`safety`、`storage`、`manifest`、`models`、`errors`）
-  - 测试与脚本：`tests/`（含 `test_ui_smoke.py`；`manual_download_check.py` 不被自动收集）、`ci.ps1`、`build.ps1`、`scripts/preflight.ps1`、`.github/workflows/ci.yml`
+  - 核心层（纯标准库）：`mc_launcher/core/`（`msauth`、`secure_store`、`net`、`install`、`loaders`、`modpack`、`content`、`taskqueue`、`profiles`、`launch`、`version`、`version_admin`、`java`、`java_runtime`、`cache`、`mirrors`、`settings`、`paths`、`safety`、`storage`、`manifest`、`models`、`errors`）
+  - 测试与脚本：`tests/`（含 `test_profiles.py`、`test_ui_smoke.py`；`manual_download_check.py` 不被自动收集）、`ci.ps1`、`build.ps1`、`scripts/preflight.ps1`、`.github/workflows/ci.yml`
 - **本机数据（不入库）**：`%APPDATA%\MinecraftLauncher\`（`config.json`、`account.dat`、`queue.json`、`cache/`、`logs/`）、`%LOCALAPPDATA%\MinecraftLauncher\installers\`、`HANDOFF.local.md`。
 
 ---
@@ -81,10 +81,10 @@
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **0.10.0（玩家体验深化，待确认开始）**：分 3 个可评审分支依次合入 `main` 后统一发版 `0.10.0`（核心层+CLI+GUI 同步）：
-   - `solo/version-profiles`：按版本独立配置（`.mc-launcher-profile.json`）+ 启动增强（JVM 参数/分辨率全屏/直连服务器/结束进程）；
-   - `solo/installed-content`：内容页「已安装管理」（4 类目录启用/禁用/删除 + 手动检查更新与 SHA-1 原子替换）；
-   - `solo/crash-diagnostics`：崩溃自动分析与脱敏导出。
+1. **0.10.0（玩家体验深化，3 个可评审增量后统一发版）**：
+   - 增量 1 `solo/version-profiles`（已完成待评审合入 `main`）：按版本独立配置（`.mc-launcher-profile.json`）+ 启动增强（JVM 参数/分辨率全屏/直连服务器/结束进程）；
+   - 增量 2 `solo/installed-content`（下一步）：内容页「已安装管理」（4 类目录启用/禁用/删除 + 手动检查更新与 SHA-1 原子替换）；
+   - 增量 3 `solo/crash-diagnostics`：崩溃自动分析与脱敏导出。
 2. **0.11.0（下载与视觉提效）**：实时下载速度（MB/s）与 ETA；内容页异步图标缩略图（安全白名单 + 本地缓存）；浅色模式全页截图巡检（已去除 Java `lzma` 项）。
 3. **0.12.0 / 1.0.0 候选**：`content.py`/`window.py` 拆解、CI 接入 `preflight`/`ruff`/Tag 自动发版与只读更新提醒；多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网与 CurseForge 有 Key 实网验收。
 
@@ -97,6 +97,8 @@
 ---
 
 ## 4. 最近交接记录
+
+- **2026-11-30 `solo/version-profiles`（0.10.0 增量 1，待评审合并）**：新增 `mc_launcher/core/profiles.py`、`VersionProfileDialog` 与启动页「版本设置…」/「结束游戏」，扩展 `LaunchOptions` 与 `build_launch_plan` 支持自定义 JVM 参数（保留 Windows 反斜杠路径并防注入）、独立内存/Java、分辨率/全屏、直连服务器（1.20+ `--quickPlayMultiplayer` / 旧版 `--server` + `--port`）及 `stop_game` 强行终止；同步 CLI `--profile-show` / `--jvm-args` / `--width` / `--height` / `--fullscreen` / `--quick-play-server`；修复 `window.py` 遗漏 `core.launch` 顶层导入；246 项测试与 `ci.ps1` 通过。
 
 - **2026-11-30 `0.9.0` 发布**：合并 `solo/ui-modernize`（`2195e26`），`APP_VERSION` 升至 `0.9.0`，同步更新 `README.md` 与 5 张脱敏截图（新增 `queue-page.png`）；240 测试、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.9.0-win64.zip`（14,291,474 字节 / 1019 条目，SHA-256 `93389B607F42A155E15E65785C5702AF77179323B89C61FD1526347C98FCCC7E`），exe 冒烟标题 `Minecraft Launcher 0.9.0`。
 - **2026-11-29 `solo/ai-workflow`（`bfd132e`）**：将历史详情（§3–§7）无损归档至 [docs/history.md](docs/history.md)，`process.md` 瘦身至 `< 250` 行；重构 `AGENTS.md` 以单代理 A 为主流程；新增 `scripts/preflight.ps1` 并接入 `ci.ps1`，实测覆盖 0.8.0 密钥扫描、版本号一致性、包内 README 校验与 exe 标题冒烟。

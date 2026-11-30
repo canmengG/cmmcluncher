@@ -84,6 +84,11 @@ from .core.paths import (
     has_isolated_game_data,
     normalize_game_root,
 )
+from .core.profiles import (
+    load_version_profile,
+    profile_path,
+    resolve_profile_launch_options,
+)
 from .core.settings import resolve_client_id, save_client_id
 from .core.storage import app_data_dir
 from .core.version import list_versions, load_merged_version
@@ -152,7 +157,35 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Show the saved Microsoft account (never prints tokens)",
     )
     parser.add_argument("--java", help="Path to java.exe")
-    parser.add_argument("--memory", type=int, default=2048, help="Maximum heap in MB")
+    parser.add_argument(
+        "--memory",
+        type=int,
+        default=None,
+        help="Maximum heap in MB (default: enabled version profile or 2048)",
+    )
+    parser.add_argument(
+        "--jvm-args",
+        default=None,
+        help="Extra JVM flags (overrides version profile custom_jvm_args)",
+    )
+    parser.add_argument("--width", type=int, default=None, help="Custom game window width")
+    parser.add_argument("--height", type=int, default=None, help="Custom game window height")
+    parser.add_argument(
+        "--fullscreen",
+        action="store_true",
+        default=None,
+        help="Start game in fullscreen (--fullscreen)",
+    )
+    parser.add_argument(
+        "--quick-play-server",
+        default=None,
+        help="Connect directly to a server on launch (host or host:port)",
+    )
+    parser.add_argument(
+        "--profile-show",
+        action="store_true",
+        help="Show per-version .mc-launcher-profile.json settings as JSON",
+    )
     parser.add_argument(
         "--isolated",
         dest="isolated",
@@ -468,12 +501,25 @@ def _doctor(args: argparse.Namespace) -> int:
             return 0
 
         summary = _choose_version(versions, args.game_version)
+        profile, profile_warning = load_version_profile(summary)
+        if args.profile_show:
+            sidecar = profile_path(summary)
+            payload = {
+                "version": summary.version_id,
+                "folder": summary.folder_name,
+                "profile_path": str(sidecar),
+                "exists": sidecar.is_file(),
+                "warning": profile_warning,
+                "profile": profile.to_dict(),
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+
         loaded = load_merged_version(root, summary)
         required = required_java_major(loaded.data)
-        java_path = Path(args.java) if args.java else None
-        if java_path is None:
-            runtime = pick_java(discover_java(root.root), required, root.root)
-            java_path = runtime.path if runtime else Path("java")
+        override_java = Path(args.java) if args.java else None
+        runtime = pick_java(discover_java(root.root), required, root.root)
+        default_java = runtime.path if runtime else Path("java")
 
         account = _cli_account(args)
         if account is not None and account.expires_at <= time.time():
@@ -487,19 +533,27 @@ def _doctor(args: argparse.Namespace) -> int:
             isolated = has_isolated_game_data(summary)
         uses_owned_natives = args.natives_dir is None
         natives_dir = Path(args.natives_dir) if args.natives_dir else Path.cwd() / "build" / "dry-run-natives"
-        plan = build_launch_plan(
-            root,
-            summary,
-            LaunchOptions(
-                username=args.username,
-                java_path=java_path,
-                memory_mb=args.memory,
-                isolated=isolated,
-                natives_dir=natives_dir,
-                check_writable=False,
-                account=account,
-            ),
+        options = resolve_profile_launch_options(
+            username=args.username,
+            default_java_path=default_java,
+            default_memory_mb=2048,
+            isolated=isolated,
+            profile=profile,
+            account=account,
+            natives_dir=natives_dir,
+            check_writable=False,
+            override_java_path=override_java,
+            override_memory_mb=args.memory,
+            override_jvm_args=args.jvm_args,
+            override_width=args.width,
+            override_height=args.height,
+            override_fullscreen=args.fullscreen,
+            override_server=args.quick_play_server,
         )
+        plan = build_launch_plan(root, summary, options)
+        warnings = list(plan.warnings)
+        if profile_warning:
+            warnings.append(profile_warning)
         payload = {
             "version": summary.version_id,
             "version_type": summary.version_type,
@@ -508,8 +562,18 @@ def _doctor(args: argparse.Namespace) -> int:
             "java": str(plan.java_path),
             "required_java": required,
             "isolated": isolated,
+            "profile_enabled": profile.enabled,
+            "memory_mb": options.memory_mb,
+            "custom_jvm_args": list(options.custom_jvm_args),
+            "resolution": (
+                f"{options.window_width}x{options.window_height}"
+                if options.custom_resolution
+                else None
+            ),
+            "fullscreen": options.fullscreen,
+            "quick_play_server": options.quick_play_server or None,
             "account": "microsoft" if account is not None else "offline",
-            "warnings": plan.warnings,
+            "warnings": warnings,
             "command": _redact_command(plan.command),
             "command_line": _redact_command_line(plan.command_line),
         }
@@ -1482,7 +1546,7 @@ def main() -> int:
         return _install(args)
     if args.verify:
         return _verify_installed(args)
-    if args.list_versions or args.dry_run:
+    if args.list_versions or args.dry_run or args.profile_show:
         return _doctor(args)
     if args.game_dir:
         print(
