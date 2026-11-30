@@ -74,16 +74,25 @@
 ## 3. 已知限制与下一步
 
 ### 已知限制
-- **Java `lzma` 暂未启用**：当前仅用 `raw`（Java 8 实测收益大，后续可按需启用并保留 `raw` 回退）。
+- **Java 运行时下载压缩暂不启用**：当前仅用 `raw`，已移入下方 Backlog 按触发条件评估（不再直接规划 `lzma`）。
 - **平台范围**：仅支持并实测 Windows 10/11 64 位，Linux/macOS 未适配。
 - **CurseForge 实网验收**：搜索/文件/`manifest.json` 批量解析均已实现并通过离线 fixture 测试，因无真实 API Key 尚未做完整实网验收。
 - **加载器与整合包边界**：Forge 旧版本/Java 8 未完整实网；NeoForge/Quilt 整合包仅加载器安装与 fixture 验证；NeoForge 在无 `.sha1` 镜像下回退结构校验。
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **Stage 1（`solo/ai-workflow` → 已合入 `main` `bfd132e`）**：工作流文档瘦身归档与 `scripts/preflight.ps1` 已合入 `main`。
-2. **Stage 2（`solo/ui-modernize` → 已合入 `main` 并发布 `0.9.0`）**：CustomTkinter (`5.2.2`) UI 改版、模块化拆分与 5 张脱敏截图已完成发布，等待用户指定下一阶段需求。
-3. **远期候选**：Java `lzma` 压缩下载、Linux/macOS、Forge 旧版本/Java 8 实网、CurseForge 有 Key 实网验收。
+1. **0.10.0（玩家体验深化，待确认开始）**：分 3 个可评审分支依次合入 `main` 后统一发版 `0.10.0`（核心层+CLI+GUI 同步）：
+   - `solo/version-profiles`：按版本独立配置（`.mc-launcher-profile.json`）+ 启动增强（JVM 参数/分辨率全屏/直连服务器/结束进程）；
+   - `solo/installed-content`：内容页「已安装管理」（4 类目录启用/禁用/删除 + 手动检查更新与 SHA-1 原子替换）；
+   - `solo/crash-diagnostics`：崩溃自动分析与脱敏导出。
+2. **0.11.0（下载与视觉提效）**：实时下载速度（MB/s）与 ETA；内容页异步图标缩略图（安全白名单 + 本地缓存）；浅色模式全页截图巡检（已去除 Java `lzma` 项）。
+3. **0.12.0 / 1.0.0 候选**：`content.py`/`window.py` 拆解、CI 接入 `preflight`/`ruff`/Tag 自动发版与只读更新提醒；多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网与 CurseForge 有 Key 实网验收。
+
+### Backlog（触发式评估）
+- **下载体积/压缩优化（不直接上 `lzma`）**：仅当满足以下条件之一再重新评估，届时**优先评估 `zstd` 或 HTTP 层压缩，而不是直接上 `lzma`**：
+  - Java 运行时 / 整合包下载体积成为主要用户投诉；
+  - 带宽成本或弱网用户占比明显上升；
+  - 有明确数据证明现有下载方式是瓶颈。
 
 ---
 
