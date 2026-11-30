@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+from collections import deque
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -20,6 +21,11 @@ import customtkinter as ctk
 from .. import APP_NAME, APP_VERSION
 from ..core.auth import validate_username
 from ..core.content import get_content_source, install_content, read_mrpack
+from ..core.diagnostics import (
+    CrashReport,
+    diagnose_crash,
+    export_diagnostic_bundle,
+)
 from ..core.errors import LauncherError
 from ..core.install import (
     Progress,
@@ -107,6 +113,7 @@ from ..core.version import list_versions, load_merged_version
 from ..core.version_admin import version_details
 from .dialogs import (
     CacheDialog,
+    CrashDiagnosticsDialog,
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
     VersionManagerDialog,
@@ -241,6 +248,11 @@ class LauncherApp(ctk.CTk):
         self._profile_dialog: VersionProfileDialog | None = None
         self._version_profile: VersionProfile = VersionProfile()
         self._user_terminated = False
+        self._launch_started_at: float | None = None
+        self._launch_game_lines: deque[str] = deque(maxlen=2000)
+        self._launcher_log_lines: deque[str] = deque(maxlen=2000)
+        self._last_crash_report: CrashReport | None = None
+        self._crash_dialog: CrashDiagnosticsDialog | None = None
         self._cache_dialog: CacheDialog | None = None
         self._java_dialog: JavaRuntimeDialog | None = None
         self._java_warning_key: tuple | None = None
@@ -658,6 +670,16 @@ class LauncherApp(ctk.CTk):
             anchor="w",
         ).grid(row=0, column=2, sticky="ew", padx=(0, 10))
 
+        self.log_diagnose_button = make_button(
+            bar,
+            "崩溃诊断…",
+            self._open_crash_diagnostics,
+            font_family=self._font_family,
+            width=88,
+            height=28,
+            font_size=11,
+        )
+        self.log_diagnose_button.grid(row=0, column=3, sticky="e", padx=(0, 6))
         self.log_clear_button = make_button(
             bar,
             "清空",
@@ -667,7 +689,7 @@ class LauncherApp(ctk.CTk):
             height=28,
             font_size=11,
         )
-        self.log_clear_button.grid(row=0, column=3, sticky="e", padx=(0, 6))
+        self.log_clear_button.grid(row=0, column=4, sticky="e", padx=(0, 6))
         self.log_toggle_button = make_button(
             bar,
             "展开日志 ▾",
@@ -677,7 +699,7 @@ class LauncherApp(ctk.CTk):
             height=28,
             font_size=11,
         )
-        self.log_toggle_button.grid(row=0, column=4, sticky="e")
+        self.log_toggle_button.grid(row=0, column=5, sticky="e")
 
         self.log_drawer_body = ctk.CTkFrame(self.log_drawer, fg_color="transparent")
         self.log_drawer_body.grid_columnconfigure(0, weight=1)
@@ -758,7 +780,7 @@ class LauncherApp(ctk.CTk):
         for page in (self.download_page, self.content_page, self.queue_page):
             if hasattr(page, "refresh_theme"):
                 page.refresh_theme()
-        for dialog in (self._version_dialog, self._java_dialog):
+        for dialog in (self._version_dialog, self._java_dialog, self._crash_dialog):
             if dialog is not None:
                 try:
                     if dialog.winfo_exists() and hasattr(dialog, "refresh_theme"):
@@ -1762,6 +1784,8 @@ class LauncherApp(ctk.CTk):
             inner.delete("1.0", "1000.0")
         self.log_text.configure(state="disabled")
         self.log_text.see("end")
+        if hasattr(self, "_launcher_log_lines"):
+            self._launcher_log_lines.append(f"[{timestamp}] [{tag}] {clean}")
         self._log_count += 1
         self.log_count_var.set(f"{self._log_count} 条")
         preview = clean.replace("\n", " ")
@@ -1776,6 +1800,8 @@ class LauncherApp(ctk.CTk):
         self.log_text.configure(state="normal")
         inner.delete("1.0", "end")
         self.log_text.configure(state="disabled")
+        if hasattr(self, "_launcher_log_lines"):
+            self._launcher_log_lines.clear()
         self._log_count = 0
         self.log_count_var.set("0 条")
         self.log_preview_var.set("日志已清空")
@@ -2805,6 +2831,9 @@ class LauncherApp(ctk.CTk):
             return
 
         self._user_terminated = False
+        self._launch_started_at = time.time()
+        self._launch_game_lines.clear()
+        self._last_crash_report = None
         self._apply_account_state()
         self._save_config()
         self._set_busy(True, "正在准备启动…")
@@ -2934,10 +2963,108 @@ class LauncherApp(ctk.CTk):
 
         threading.Thread(target=worker, daemon=True, name="stop-game").start()
 
+    def _current_username(self) -> str:
+        if self._ms_account is not None and self._ms_account.name:
+            return self._ms_account.name
+        if hasattr(self, "username_var"):
+            return self.username_var.get().strip()
+        return ""
+
+    def _current_secrets(self) -> list[str]:
+        secrets: list[str] = []
+        if self._ms_account is not None:
+            for item in (
+                self._ms_account.access_token,
+                self._ms_account.refresh_token,
+                self._ms_account.client_id,
+                self._ms_account.xuid,
+            ):
+                if item:
+                    secrets.append(item)
+        for key in ("ms_client_id", "curseforge_api_key"):
+            val = str(self._config.get(key, "") or "").strip()
+            if val:
+                secrets.append(val)
+        env_user = os.environ.get("USERNAME", "").strip()
+        if env_user:
+            secrets.append(env_user)
+        return secrets
+
+    def _resolve_current_game_dir(self) -> Path | None:
+        if self.selected_version is not None and bool(self.isolation_var.get()):
+            return version_game_dir(self.selected_version)
+        if self.root_info is not None:
+            return self.root_info.root
+        raw = self.game_dir_var.get().strip() if hasattr(self, "game_dir_var") else ""
+        if not raw:
+            return None
+        try:
+            return normalize_game_root(raw).root
+        except LauncherError:
+            candidate = Path(raw).expanduser()
+            return candidate if candidate.is_dir() else None
+
+    def _export_crash_bundle(self, report: CrashReport, destination: Path) -> Path:
+        profile_snapshot = (
+            self._version_profile.to_dict()
+            if hasattr(self, "_version_profile") and self._version_profile.enabled
+            else None
+        )
+        return export_diagnostic_bundle(
+            report,
+            destination,
+            launcher_log_lines=list(self._launcher_log_lines),
+            config_snapshot=dict(self._config),
+            profile_snapshot=profile_snapshot,
+            extra_secrets=self._current_secrets(),
+            username=self._current_username(),
+        )
+
+    def _open_crash_diagnostics(
+        self, report: CrashReport | None = None
+    ) -> CrashDiagnosticsDialog | None:
+        if self._closing:
+            return None
+        target_report = report
+        if target_report is None:
+            current_dir = self._resolve_current_game_dir()
+            current_ver = (
+                self.selected_version.version_id if self.selected_version else ""
+            )
+            if (
+                self._last_crash_report is not None
+                and self._last_crash_report.game_dir == current_dir
+                and self._last_crash_report.version_id == current_ver
+            ):
+                target_report = self._last_crash_report
+            else:
+                target_report = diagnose_crash(
+                    game_dir=current_dir,
+                    version_id=current_ver,
+                    log_lines=list(self._launch_game_lines),
+                    java_path=self.java_var.get().strip(),
+                    required_java_major=self.required_java_major,
+                    detected_java_major=(
+                        self._java_runtime.major if self._java_runtime is not None else None
+                    ),
+                    extra_secrets=self._current_secrets(),
+                    username=self._current_username(),
+                )
+        if self._crash_dialog is not None:
+            try:
+                if self._crash_dialog.winfo_exists():
+                    self._crash_dialog._on_close()
+            except tk.TclError:
+                pass
+            self._crash_dialog = None
+        self._crash_dialog = CrashDiagnosticsDialog(self, target_report)
+        return self._crash_dialog
+
     def _event_game_log(self, line: str) -> None:
         text = line.rstrip("\r\n")
         if not text:
             return
+        self._launch_game_lines.append(text)
         tag = "warning" if re.search(r"\bWARN\b|警告", text) else "game"
         if re.search(r"\bERROR\b|Exception|错误", text):
             tag = "error"
@@ -2960,6 +3087,25 @@ class LauncherApp(ctk.CTk):
         else:
             self._set_status(f"游戏异常退出（代码 {code}）", RED)
             self._append_log(f"游戏进程已退出，退出代码：{code}。", "error")
+            detected_major = (
+                self._java_runtime.major if self._java_runtime is not None else None
+            )
+            report = diagnose_crash(
+                game_dir=plan.game_dir,
+                exit_code=code,
+                version_id=plan.version_id,
+                log_lines=list(self._launch_game_lines),
+                since_epoch=self._launch_started_at,
+                java_path=plan.java_path,
+                required_java_major=self.required_java_major,
+                detected_java_major=detected_major,
+                extra_secrets=self._current_secrets(),
+                username=self._current_username(),
+            )
+            self._last_crash_report = report
+            self._append_log(f"崩溃自动诊断：{report.summary}", "warning")
+            if not self._closing:
+                self._open_crash_diagnostics(report=report)
 
     def _event_launch_error(self, message: str) -> None:
         self.process = None

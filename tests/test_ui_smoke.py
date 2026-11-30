@@ -7,11 +7,14 @@ import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
+from mc_launcher.core.diagnostics import diagnose_crash
 from mc_launcher.core.java_runtime import manual_java_links
 from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
+from mc_launcher.core.models import LaunchPlan
 from mc_launcher.core.paths import ensure_game_root
 from mc_launcher.core.profiles import profile_path
 from mc_launcher.core.taskqueue import (
@@ -22,6 +25,7 @@ from mc_launcher.core.taskqueue import (
 from mc_launcher.core.version import list_versions
 from mc_launcher.ui.dialogs import (
     CacheDialog,
+    CrashDiagnosticsDialog,
     CurseForgeKeyDialog,
     JavaLinksDialog,
     JavaRuntimeDialog,
@@ -252,6 +256,45 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     app.update()
                     self.assertTrue(profile_path(summary).is_file())
                     self.assertIn("3072 MB", app.profile_badge_var.get())
+
+                    # Crash diagnostics dialog, auto-crash hook, view switch, and redacted ZIP export
+                    self.assertTrue(app.log_diagnose_button.winfo_exists())
+                    app._event_game_log("java.lang.OutOfMemoryError: Java heap space")
+                    app._event_game_log("--accessToken top_secret_ui_tok_777")
+                    plan = LaunchPlan(
+                        command=["java"],
+                        cwd=mc_root,
+                        version_id="1.20.1",
+                        game_dir=mc_root,
+                        assets_dir=mc_root / "assets",
+                        natives_dir=tmp / "natives-nonexistent",
+                        java_path=Path("java.exe"),
+                    )
+                    app._event_game_exit(1, plan)
+                    app.update()
+                    self.assertIsNotNone(app._crash_dialog)
+                    crash_dlg = app._crash_dialog
+                    assert isinstance(crash_dlg, CrashDiagnosticsDialog)
+                    self.assertTrue(crash_dlg.winfo_exists())
+                    self.assertIn("OutOfMemoryError", crash_dlg.report.summary)
+                    crash_dlg._on_view_changed("脱敏日志摘录")
+                    app.update()
+                    crash_dlg._on_view_changed("诊断结论")
+                    app.update()
+                    bundle_out = app._export_crash_bundle(
+                        crash_dlg.report, tmp / "ui-crash.zip"
+                    )
+                    self.assertTrue(bundle_out.is_file())
+                    with zipfile.ZipFile(bundle_out) as zf:
+                        self.assertIn("diagnosis.txt", zf.namelist())
+                        for arc_name in zf.namelist():
+                            self.assertNotIn(
+                                "top_secret_ui_tok_777",
+                                zf.read(arc_name).decode("utf-8", errors="replace"),
+                            )
+                    crash_dlg._on_close()
+                    app.update()
+                    self.assertIsNone(app._crash_dialog)
                 finally:
                     self._destroy_app(app)
 

@@ -35,6 +35,11 @@ from .core.content import (
     select_best_version,
     validate_world_dir,
 )
+from .core.diagnostics import (
+    diagnose_crash,
+    export_diagnostic_bundle,
+    format_crash_report,
+)
 from .core.errors import LauncherError
 from .core.install import (
     build_local_plan,
@@ -50,7 +55,7 @@ from .core.installed import (
     scan_installed_items,
     toggle_installed_item,
 )
-from .core.java import discover_java, pick_java, required_java_major
+from .core.java import discover_java, pick_java, probe_java, required_java_major
 from .core.java_runtime import (
     build_install_plan,
     default_install_root,
@@ -99,7 +104,7 @@ from .core.profiles import (
     profile_path,
     resolve_profile_launch_options,
 )
-from .core.settings import resolve_client_id, save_client_id
+from .core.settings import load_config, resolve_client_id, save_client_id
 from .core.storage import app_data_dir
 from .core.version import list_versions, load_merged_version
 from .core.version_admin import (
@@ -471,6 +476,21 @@ def _build_parser() -> argparse.ArgumentParser:
             "CurseForge API key; prefer saving it in the UI/config.json. "
             "The value is not logged or included in the release."
         ),
+    )
+    parser.add_argument(
+        "--diagnose-crash",
+        action="store_true",
+        help="Analyze the latest crash report or logs and print a redacted diagnostic summary",
+    )
+    parser.add_argument(
+        "--crash-log",
+        metavar="PATH",
+        help="Specific crash report or log file to diagnose with --diagnose-crash/--export-diagnostics",
+    )
+    parser.add_argument(
+        "--export-diagnostics",
+        metavar="ZIP_PATH",
+        help="Export a redacted diagnostic .zip bundle",
     )
     return parser
 
@@ -1614,6 +1634,93 @@ def _installed_cli(args: argparse.Namespace) -> int:
         return 1
 
 
+def _diagnostics_cli(args: argparse.Namespace) -> int:
+    if not args.game_dir and not args.crash_log:
+        print(
+            "ERROR: 崩溃诊断需要传入 --game-dir 或 --crash-log。",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        target_game_dir: Path | None = None
+        version_id = str(getattr(args, "game_version", None) or "").strip()
+        required_major: int | None = getattr(args, "required_java", None)
+        profile_snapshot: dict | None = None
+
+        if args.game_dir:
+            raw_dir = Path(args.game_dir).expanduser().resolve()
+            if getattr(args, "game_version", None):
+                root = normalize_game_root(raw_dir)
+                summary = _choose_version(list_versions(root), args.game_version)
+                version_id = summary.version_id
+                isolated = (
+                    has_isolated_game_data(summary)
+                    if args.isolated is None
+                    else bool(args.isolated)
+                )
+                target_game_dir = resolve_game_dir(root, summary, isolated)
+                if required_major is None:
+                    loaded = load_merged_version(root, summary)
+                    required_major = required_java_major(loaded.data)
+                profile, _warn = load_version_profile(summary)
+                if profile.enabled:
+                    profile_snapshot = profile.to_dict()
+            else:
+                target_game_dir = raw_dir
+
+        cfg = load_config()
+        secrets = [
+            str(item)
+            for item in (
+                os.environ.get("CURSEFORGE_API_KEY", ""),
+                os.environ.get("MC_LAUNCHER_MS_CLIENT_ID", ""),
+                os.environ.get("USERNAME", ""),
+                cfg.get("ms_client_id", ""),
+                cfg.get("curseforge_api_key", ""),
+                getattr(args, "curseforge_key", None) or "",
+                getattr(args, "ms_client_id", None) or "",
+            )
+            if isinstance(item, str) and item.strip()
+        ]
+        detected_major: int | None = None
+        java_text = str(getattr(args, "java", None) or "").strip()
+        if java_text:
+            probed = probe_java(Path(java_text))
+            if probed is not None:
+                detected_major = probed.major
+        explicit_log = (
+            Path(args.crash_log).expanduser() if getattr(args, "crash_log", None) else None
+        )
+        report = diagnose_crash(
+            game_dir=target_game_dir,
+            version_id=version_id,
+            explicit_log=explicit_log,
+            java_path=java_text,
+            required_java_major=required_major,
+            detected_java_major=detected_major,
+            extra_secrets=secrets,
+            username=str(getattr(args, "username", "") or ""),
+        )
+        if args.diagnose_crash:
+            print(format_crash_report(report))
+        else:
+            print(f"诊断摘要：{report.summary}")
+        if args.export_diagnostics:
+            out_path = export_diagnostic_bundle(
+                report,
+                args.export_diagnostics,
+                config_snapshot=cfg or None,
+                profile_snapshot=profile_snapshot,
+                extra_secrets=secrets,
+                username=str(getattr(args, "username", "") or ""),
+            )
+            print(f"已导出脱敏诊断包：{out_path}")
+        return 0
+    except LauncherError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
 def _account_info(_args: argparse.Namespace) -> int:
     try:
         account = load_saved_account()
@@ -1651,6 +1758,8 @@ def main() -> int:
         or args.installed_check_updates
     ):
         return _installed_cli(args)
+    if args.diagnose_crash or args.export_diagnostics:
+        return _diagnostics_cli(args)
     if args.content_search is not None:
         return _content_search(args)
     if args.content_versions:
