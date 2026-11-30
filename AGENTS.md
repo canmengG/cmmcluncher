@@ -10,10 +10,10 @@ Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（Python 3.13，Py
 
 - **分层依赖边界**：
   - `mc_launcher/core/` 与 CLI（`mc_launcher/launcher.py`）：**严格仅用 Python 标准库**，不引入 `requests`、`httpx` 等第三方运行时或网络依赖。
-  - GUI 层（`mc_launcher/app.py` / `mc_launcher/ui/`）：当前 `0.8.0` 为纯标准库 Tkinter；下一阶段（`0.9.0` UI 改版）起允许使用固定版本在 `requirements.txt` 的轻量封装 `customtkinter`。
-- **当前版本**：`0.8.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **发布包**：`release\MinecraftLauncher-0.8.0-win64.zip`（13,725,575 字节 / 1008 条目，
-  SHA-256 `FBB74F312756789F1DE2686C47F9187DA5CBDA4345096D4D08B0B8ADC925B787`）
+  - GUI 层（`mc_launcher/ui/`，兼顾 `app.py` / `content_tab.py` 门面）：自 `0.9.0` 起使用固定版本在 `requirements.txt` 的轻量封装 `customtkinter==5.2.2`。
+- **当前版本**：`0.9.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **发布包**：`release\MinecraftLauncher-0.9.0-win64.zip`（14,291,474 字节 / 1019 条目，
+  SHA-256 `93389B607F42A155E15E65785C5702AF77179323B89C61FD1526347C98FCCC7E`）
 - **公开仓库**：<https://github.com/canmengG/cmmcluncher>（`main`）
 - **本机工作区**：`F:\project\mclunch`
 

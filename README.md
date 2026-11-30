@@ -1,8 +1,13 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个用 Python + Tkinter 编写的 Windows Minecraft 启动器。**0.8.0 已发布**：在 0.7.0 基础上新增 **下载队列持久化与重启恢复** 与 **CurseForge `manifest.json` 本地整合包导入**，并保留 0.7.0 全部能力：
+一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter`）。**0.9.0 已发布**：在 0.8.0 基础上完成 **UI 现代化改版与模块化重构**，并保留 0.8.0 全部能力：
 
-- **下载队列持久化与重启恢复（0.8.0）**：未完成队列任务（游戏/加载器安装、Mod/资源包/光影/数据包、在线与本地整合包）以原子写入保存到本机 `%APPDATA%\MinecraftLauncher\queue.json`（仅存纯 JSON 规格，不含微软令牌与 CurseForge API Key）；重启后统一以暂停状态恢复并支持队列窗口“全部继续”，恢复时重新执行 URL 允许列表、SHA-1 与路径安全校验，顺带修复内容页隔离模式下入队与安装目标变量问题。
+- **现代化界面与导航布局（0.9.0）**：采用 CustomTkinter 左侧导航栏（`启动游戏` / `下载 / 安装` / `内容 / 资源` / `下载队列` 及实时未完成角标）、圆角卡片与双色语义配色，支持 **深色 / 浅色 / 跟随系统** 主题切换并持久化至 `config.json`。
+- **统一可折叠日志与独立队列页（0.9.0）**：底部新增默认折叠的统一运行日志抽屉（显示实时条数与摘要，随时展开或清空）；将下载队列提升为侧边栏一级页面，所有 6 个管理/登录对话框同步升级为现代外观，并将 `mc_launcher/ui/` 拆分为 `theme.py`、`window.py`、`pages/`、`dialogs/`。
+
+0.8.0 能力保留：
+
+- **下载队列持久化与重启恢复（0.8.0）**：未完成队列任务（游戏/加载器安装、Mod/资源包/光影/数据包、在线与本地整合包）以原子写入保存到本机 `%APPDATA%\MinecraftLauncher\queue.json`（仅存纯 JSON 规格，不含微软令牌与 CurseForge API Key）；重启后统一以暂停状态恢复并支持“全部继续”，恢复时重新执行 URL 允许列表、SHA-1 与路径安全校验，顺带修复内容页隔离模式下入队与安装目标变量问题。
 - **CurseForge `manifest.json` 本地整合包导入（0.8.0）**：内容页“从压缩包安装…”与 CLI `--modpack-archive` 现同时支持 Modrinth `.mrpack` 与 CurseForge `manifest.json` ZIP；解析 Minecraft 版本与 Forge/Fabric/NeoForge/Quilt 加载器、安全解压 `overrides`（含自定义目录路径穿越防护）；有 CurseForge API Key 时批量解析并下载允许第三方分发且带 SHA-1 的文件，无 Key 或作者禁止分发时仍创建可启动实例并在实例目录生成 `curseforge-manual-downloads.txt` 手动下载清单。
 
 0.7.0 能力保留：
@@ -77,6 +82,8 @@
 ![下载界面](screenshots/download-tab.png)
 
 ![内容下载中心](screenshots/content-tab.png)
+
+![下载队列](screenshots/queue-page.png)
 
 ![整合包安装](screenshots/content-modpack.png)
 
@@ -695,9 +702,10 @@ py .\launcher.py
 
 ## 从源码运行与构建
 
-需要 Python 3.10+ 和 Tkinter：
+需要 Python 3.10+ 和 Tkinter；GUI 依赖固定在 `requirements.txt`（`customtkinter==5.2.2`），CLI 与 `mc_launcher/core/` 保持纯 Python 标准库：
 
 ```powershell
+py -m pip install -r requirements.txt
 py .\launcher.py
 ```
 
@@ -714,7 +722,7 @@ py -m compileall -q mc_launcher tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 ```
 
-GitHub Actions：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 测试与 `compileall`，并在测试通过后安装 PyInstaller、执行 `build.ps1 -NoZip` 上传 `dist/MinecraftLauncher` artifact。推送到 GitHub 后可在 Actions 页面查看；本工作区没有 git 远程仓库，不能在本机执行 Actions。
+GitHub Actions：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 测试与 `compileall`，并在测试通过后安装 PyInstaller、执行 `build.ps1 -NoZip` 上传 `dist/MinecraftLauncher` artifact。
 
 需要联网的手工集成检查（会真实下载到指定目录，`resume` 会先中断再续传）：
 
@@ -729,22 +737,28 @@ py .\tests\manual_download_check.py verify  --game-dir "D:\game\.minecraft" --ve
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pyinstaller
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 产物：
 
 - `dist\MinecraftLauncher\MinecraftLauncher.exe`
-- `release\MinecraftLauncher-0.8.0-win64.zip`
+- `release\MinecraftLauncher-0.9.0-win64.zip`
 
 发布包是 **onedir**，必须保留 `MinecraftLauncher.exe` 和 `_internal` 文件夹；不能只复制 exe。
 
-0.8.0 发布包的大小与 SHA-256 见 `process.md` §7（发布包内 README 不写入自身哈希以避免循环）。
+0.9.0 发布包的大小与 SHA-256 见 `process.md`（发布包内 README 不写入自身哈希以避免循环）。
 
-配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录等会自动保存。
+配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录、外观主题等会自动保存。
 
-## 已验证范围（2026-11-29）
+## 已验证范围（2026-11-30）
+
+0.9.0（CustomTkinter UI 现代化改版 + 模块化重构，已打包）：
+
+- **240 个单元/UI 冒烟/安全测试全部通过**；`py -m compileall -q mc_launcher tests` 与 `.\ci.ps1` 通过。
+- **UI 冒烟与依赖边界（+4 测试，`tests/test_ui_smoke.py`）**：覆盖 4 个侧边栏页面切换、`深色`/`浅色`/`系统` 主题切换与 `config.json` 持久化、底部可折叠日志抽屉开关/日志记录/清空、`queue.json` 恢复角标与继续按钮状态、全部 6 个弹窗打开/关闭、兼容门面导入（`mc_launcher.app`/`content_tab`）以及 `mc_launcher/core/` 与 `launcher.py` 不含任何 `customtkinter` 导入的 AST 校验。
+- 发布包 `release\MinecraftLauncher-0.9.0-win64.zip`，大小与 SHA-256 见 `process.md`；`scripts/preflight.ps1 -Release` 与 exe 冒烟（标题 `Minecraft Launcher 0.9.0`）通过；5 张脱敏截图（`ui.png`、`download-tab.png`、`content-tab.png`、`queue-page.png`、`ms-login.png`）已刷新。
 
 0.8.0（下载队列持久化 + CurseForge `manifest.json` 本地整合包导入，已打包）：
 
