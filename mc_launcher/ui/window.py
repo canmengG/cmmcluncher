@@ -83,7 +83,15 @@ from ..core.msauth import (
     load_saved_account,
     save_account,
 )
-from ..core.net import CONTENT_HOSTS, CancelledError, HttpClient, PauseToken, human_size
+from ..core.net import (
+    CONTENT_HOSTS,
+    CancelledError,
+    HttpClient,
+    PauseToken,
+    format_eta,
+    format_speed,
+    human_size,
+)
 from ..core.paths import (
     ensure_game_root,
     has_isolated_game_data,
@@ -1620,6 +1628,11 @@ class LauncherApp(ctk.CTk):
                 f"{current[:60]}"
             )
         elif progress.phase == "download":
+            speed_txt = format_speed(progress.speed_bps)
+            if speed_txt == "—":
+                speed_txt = progress.label or "0 B/s"
+            eta_txt = format_eta(progress.eta_seconds)
+            eta_part = f" · 剩 {eta_txt}" if eta_txt != "—" else ""
             if progress.total_bytes:
                 percent = min(
                     100.0, progress.done_bytes * 100.0 / progress.total_bytes
@@ -1629,11 +1642,12 @@ class LauncherApp(ctk.CTk):
                 )
                 self.dl_status_var.set(
                     f"下载 {percent:.1f}% · {progress.done_files}/{progress.total_files} · "
-                    f"{progress.label} · {current[:56]}"
+                    f"{speed_txt}{eta_part} · {current[:48]}"
                 )
             else:
                 self.dl_status_var.set(
-                    f"下载 {progress.done_files}/{progress.total_files} · {current[:56]}"
+                    f"下载 {progress.done_files}/{progress.total_files} · "
+                    f"{speed_txt} · {current[:48]}"
                 )
         else:
             self.dl_status_var.set(

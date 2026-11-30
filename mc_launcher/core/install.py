@@ -22,7 +22,6 @@ import shutil
 import threading
 import time
 import urllib.parse
-from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -38,6 +37,8 @@ from .net import (
     HttpClient,
     PauseToken,
     PROVIDER_HOSTS,
+    SpeedTracker,
+    format_speed,
     human_size,
     sha1_file,
     validate_url,
@@ -129,6 +130,8 @@ class Progress:
     # The file currently being transferred/checked; kept separate from
     # ``label`` so the UI can show it without parsing formatted text.
     current: str = ""
+    speed_bps: float = 0.0
+    eta_seconds: float | None = None
 
 
 @dataclass
@@ -1118,10 +1121,11 @@ def _download_tasks(
     errors: list[str] = []
     downloaded_paths: list[Path] = []
     last_emit = 0.0
-    speed_samples: deque[tuple[float, int]] = deque()
+    speed_tracker = SpeedTracker()
+    was_paused = False
 
     def emit(force: bool = False, current: str | None = None) -> None:
-        nonlocal last_emit, current_label
+        nonlocal last_emit, current_label, was_paused
         with emit_lock:
             now = time.monotonic()
             if current is not None:
@@ -1129,18 +1133,15 @@ def _download_tasks(
             if not force and now - last_emit < 0.12:
                 return
             last_emit = now
-            # Sliding five-second window so a stall is visible quickly instead
-            # of being hidden by the average of a long download.
-            speed_samples.append((now, done_bytes))
-            while len(speed_samples) > 2 and now - speed_samples[0][0] > 5.0:
-                speed_samples.popleft()
-            speed = 0.0
-            if len(speed_samples) >= 2:
-                first_time, first_bytes = speed_samples[0]
-                span = now - first_time
-                if span > 0.2:
-                    speed = max(0.0, (done_bytes - first_bytes) / span)
+            if pause is not None and pause.paused:
+                speed_tracker.pause()
+                was_paused = True
+            elif was_paused:
+                speed_tracker.reset()
+                was_paused = False
+            metrics = speed_tracker.update(done_bytes, total_bytes)
             if progress is not None:
+                speed_text = format_speed(metrics.bytes_per_sec)
                 progress(
                     Progress(
                         phase="download",
@@ -1148,8 +1149,10 @@ def _download_tasks(
                         total_bytes=total_bytes,
                         done_files=done_files,
                         total_files=total_files,
-                        label=f"{human_size(speed)}/s",
+                        label=speed_text if speed_text != "—" else "0 B/s",
                         current=current_label,
+                        speed_bps=metrics.bytes_per_sec,
+                        eta_seconds=metrics.eta_seconds,
                     )
                 )
 

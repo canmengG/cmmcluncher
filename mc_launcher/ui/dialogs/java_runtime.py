@@ -34,7 +34,14 @@ from ...core.java_runtime import (
     verify_java_runtime,
 )
 from ...core.mirrors import DEFAULT_SOURCE_ID, get_source, source_by_label, source_labels
-from ...core.net import CancelledError, HttpClient, PauseToken, human_size
+from ...core.net import (
+    CancelledError,
+    HttpClient,
+    PauseToken,
+    format_eta,
+    format_speed,
+    human_size,
+)
 from ..theme import (
     ACCENT,
     BG,
@@ -958,9 +965,14 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
             f"下载 {percent:.1f}% · {progress.done_files}/{progress.total_files} 个文件",
             BLUE,
         )
+        speed_txt = format_speed(progress.speed_bps)
+        if speed_txt == "—":
+            speed_txt = progress.label or "0 B/s"
+        eta_txt = format_eta(progress.eta_seconds)
+        eta_part = f" · 剩 {eta_txt}" if eta_txt != "—" else ""
         self.progress_var.set(
             f"{human_size(progress.done_bytes)} / {human_size(progress.total_bytes)}"
-            f" · {progress.label} · {current[:90]}"
+            f" · {speed_txt}{eta_part} · {current[:80]}"
         )
         if progress.done_files < progress.total_files:
             self.cancel_button.configure(state="normal")

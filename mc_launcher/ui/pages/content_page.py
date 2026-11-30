@@ -43,7 +43,14 @@ from ...core.modpack import (
     install_instance,
     resolve_modpack_dependencies,
 )
-from ...core.net import CancelledError, PauseToken, human_size
+from ...core.net import (
+    CancelledError,
+    PauseToken,
+    SpeedTracker,
+    format_eta,
+    format_speed,
+    human_size,
+)
 from ...core.paths import normalize_game_root, version_game_dir
 from ...core.version import base_game_version
 from ..dialogs.cf_key import CurseForgeKeyDialog
@@ -108,6 +115,7 @@ class ContentPage(ctk.CTkFrame):
         self._search_after: str | None = None
         self._install_cancel: threading.Event | None = None
         self._install_pause: PauseToken | None = None
+        self._install_speed: SpeedTracker | None = None
         self._projects: list[ContentProject] = []
         self._project_map: dict[str, ContentProject] = {}
         self._versions: list[ContentVersion] = []
@@ -1613,6 +1621,7 @@ class ContentPage(ctk.CTkFrame):
         self._installing = True
         self._install_cancel = threading.Event()
         self._install_pause = PauseToken()
+        self._install_speed = SpeedTracker()
         self._set_busy(True, "正在下载…")
         self.cancel_button.configure(state="normal")
         self.pause_button.configure(state="normal", text="暂停")
@@ -1676,6 +1685,7 @@ class ContentPage(ctk.CTkFrame):
         self._installing = True
         self._install_cancel = threading.Event()
         self._install_pause = PauseToken()
+        self._install_speed = SpeedTracker()
         self._set_busy(True, status)
         self.cancel_button.configure(state="normal")
         self.pause_button.configure(state="normal", text="暂停")
@@ -1895,10 +1905,21 @@ class ContentPage(ctk.CTkFrame):
             return
         fraction = 0.0 if total <= 0 else max(0.0, min(1.0, downloaded / total))
         self.progress_bar.set(fraction)
-        if total > 0:
-            self.progress_var.set(f"{human_size(downloaded)} / {human_size(total)}")
-        else:
-            self.progress_var.set(human_size(downloaded))
+        parts = [
+            f"{human_size(downloaded)} / {human_size(total)}"
+            if total > 0
+            else human_size(downloaded)
+        ]
+        paused = self._install_pause is not None and self._install_pause.paused
+        if self._install_speed is not None and not paused:
+            metrics = self._install_speed.update(downloaded, total)
+            speed_txt = format_speed(metrics.bytes_per_sec)
+            if speed_txt != "—":
+                parts.append(speed_txt)
+                eta_txt = format_eta(metrics.eta_seconds)
+                if eta_txt != "—":
+                    parts.append(f"剩 {eta_txt}")
+        self.progress_var.set(" · ".join(parts))
         if current:
             self._status_label_update(f"正在下载：{current}", BLUE)
 
@@ -1906,6 +1927,7 @@ class ContentPage(ctk.CTkFrame):
         self._installing = False
         self._install_cancel = None
         self._install_pause = None
+        self._install_speed = None
         self._set_busy(False)
         self.cancel_button.configure(state="disabled")
         self.pause_button.configure(state="disabled", text="暂停")
@@ -2000,6 +2022,8 @@ class ContentPage(ctk.CTkFrame):
         if self._install_pause is None:
             return
         paused = self._install_pause.toggle()
+        if self._install_speed is not None:
+            self._install_speed.reset()
         self.pause_button.configure(text="继续" if paused else "暂停")
         if paused:
             self._status_label_update("已暂停；点击“继续”恢复下载", YELLOW)

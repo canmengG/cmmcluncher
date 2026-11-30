@@ -23,7 +23,6 @@ import re
 import shutil
 import threading
 import time
-from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +39,8 @@ from .net import (
     DownloadSpec,
     HttpClient,
     PauseToken,
+    SpeedTracker,
+    format_speed,
     human_size,
     sha1_file,
 )
@@ -238,6 +239,8 @@ class RuntimeProgress:
     total_files: int = 0
     label: str = ""
     current: str = ""
+    speed_bps: float = 0.0
+    eta_seconds: float | None = None
 
 
 @dataclass
@@ -1040,10 +1043,11 @@ def install_java_runtime(
     errors: list[str] = []
     downloaded_paths: list[Path] = []
     last_emit = 0.0
-    speed_samples: deque[tuple[float, int]] = deque()
+    speed_tracker = SpeedTracker()
+    was_paused = False
 
     def emit(force: bool = False, label: str | None = None) -> None:
-        nonlocal last_emit, current
+        nonlocal last_emit, current, was_paused
         with emit_lock:
             now = time.monotonic()
             if label is not None:
@@ -1051,16 +1055,15 @@ def install_java_runtime(
             if not force and now - last_emit < 0.12:
                 return
             last_emit = now
-            speed_samples.append((now, done_bytes))
-            while len(speed_samples) > 2 and now - speed_samples[0][0] > 5.0:
-                speed_samples.popleft()
-            speed = 0.0
-            if len(speed_samples) >= 2:
-                first_time, first_bytes = speed_samples[0]
-                span = now - first_time
-                if span > 0.2:
-                    speed = max(0.0, (done_bytes - first_bytes) / span)
+            if pause is not None and pause.paused:
+                speed_tracker.pause()
+                was_paused = True
+            elif was_paused:
+                speed_tracker.reset()
+                was_paused = False
+            metrics = speed_tracker.update(done_bytes, total_bytes)
             if progress is not None:
+                speed_text = format_speed(metrics.bytes_per_sec)
                 progress(
                     RuntimeProgress(
                         phase="install",
@@ -1068,8 +1071,10 @@ def install_java_runtime(
                         total_bytes=total_bytes,
                         done_files=min(done_files, total_files),
                         total_files=total_files,
-                        label=f"{human_size(speed)}/s",
+                        label=speed_text if speed_text != "—" else "0 B/s",
                         current=current,
+                        speed_bps=metrics.bytes_per_sec,
+                        eta_seconds=metrics.eta_seconds,
                     )
                 )
 

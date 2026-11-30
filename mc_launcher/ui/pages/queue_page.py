@@ -6,7 +6,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from ...core.net import human_size
+from ...core.net import format_eta, format_speed, human_size
 from ...core.taskqueue import TaskSnapshot, state_label
 from ..theme import (
     ACCENT,
@@ -79,14 +79,15 @@ class QueuePage(ctk.CTkFrame):
 
         headings = {
             "state": ("状态", 85, "center"),
-            "task": ("任务", 310, "w"),
+            "task": ("任务", 280, "w"),
             "progress": ("进度", 75, "center"),
+            "speed_eta": ("速度 / 剩余", 150, "center"),
             "size": ("大小", 130, "center"),
-            "message": ("信息", 260, "w"),
+            "message": ("信息", 220, "w"),
         }
         table_box, self.tree, _scroll = make_treeview(
             list_card,
-            ("state", "task", "progress", "size", "message"),
+            ("state", "task", "progress", "speed_eta", "size", "message"),
             headings,
             height=10,
             stretch_columns=("task", "message"),
@@ -178,10 +179,21 @@ class QueuePage(ctk.CTkFrame):
                 size_text = (
                     f"{human_size(item.done_bytes)} / {human_size(item.total_bytes)}"
                 )
+            elif item.done_bytes:
+                size_text = human_size(item.done_bytes)
+            speed_eta_text = "—"
+            if item.state == "running":
+                speed_txt = format_speed(item.speed_bps)
+                eta_txt = format_eta(item.eta_seconds)
+                if speed_txt != "—" and eta_txt != "—":
+                    speed_eta_text = f"{speed_txt} · 剩 {eta_txt}"
+                elif speed_txt != "—":
+                    speed_eta_text = speed_txt
             values = (
                 state_label(item.state),
                 item.title,
                 f"{item.progress * 100:.1f}%",
+                speed_eta_text,
                 size_text,
                 item.message or "",
             )
@@ -197,15 +209,23 @@ class QueuePage(ctk.CTkFrame):
                 )
             self._rows[item.id] = item
         running = sum(1 for item in snapshots if item.state == "running")
+        total_speed = sum(
+            item.speed_bps for item in snapshots if item.state == "running"
+        )
         queued = sum(1 for item in snapshots if item.state in ("queued", "paused"))
         done = sum(
             1
             for item in snapshots
             if item.state in ("succeeded", "failed", "cancelled")
         )
+        run_text = (
+            f"运行 {running}（{format_speed(total_speed)}）"
+            if running > 0 and total_speed > 0
+            else f"运行 {running}"
+        )
         self.summary_var.set(
             f"并发上限 {self.owner.task_queue.max_concurrent} · "
-            f"运行 {running} · 等待 {queued} · 结束 {done}"
+            f"{run_text} · 等待 {queued} · 结束 {done}"
         )
         self._update_buttons(snapshots)
         if hasattr(self.owner, "update_queue_badge"):
@@ -215,7 +235,8 @@ class QueuePage(ctk.CTkFrame):
         if getattr(self.owner, "_closing", False):
             return
         self.refresh()
-        self.after(600, self._tick)
+        has_running = any(item.state == "running" for item in self._rows.values())
+        self.after(400 if has_running else 800, self._tick)
 
     def _on_select(self, _event=None) -> None:
         selection = self.tree.selection()

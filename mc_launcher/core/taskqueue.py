@@ -47,7 +47,7 @@ from .content import (
 from .errors import LauncherError, VersionError
 from .mirrors import DEFAULT_SOURCE_ID, get_source
 from .modpack import ModpackInstancePlan
-from .net import CONTENT_HOSTS, CancelledError, PauseToken, validate_url
+from .net import CONTENT_HOSTS, CancelledError, PauseToken, SpeedTracker, validate_url
 from .safety import normalise_sha1, safe_component
 from .storage import app_data_dir
 
@@ -514,6 +514,8 @@ class TaskSnapshot:
     total_bytes: int = 0
     files_done: int = 0
     files_total: int = 0
+    speed_bps: float = 0.0
+    eta_seconds: float | None = None
     message: str = ""
     error: str = ""
     created_at: float = 0.0
@@ -593,6 +595,7 @@ class QueueTask:
         self.total_bytes = 0
         self.files_done = 0
         self.files_total = 0
+        self.speed_tracker = SpeedTracker()
         self.message = initial_message
         self.error = ""
         self.logs: list[str] = []
@@ -609,6 +612,12 @@ class QueueTask:
         return self.started_at is not None
 
     def snapshot(self) -> TaskSnapshot:
+        speed_bps = 0.0
+        eta_seconds: float | None = None
+        if self.state == "running":
+            metrics = self.speed_tracker.sample(total_bytes=self.total_bytes)
+            speed_bps = metrics.bytes_per_sec
+            eta_seconds = metrics.eta_seconds
         return TaskSnapshot(
             id=self.id,
             kind=self.kind,
@@ -620,6 +629,8 @@ class QueueTask:
             total_bytes=self.total_bytes,
             files_done=self.files_done,
             files_total=self.files_total,
+            speed_bps=speed_bps,
+            eta_seconds=eta_seconds,
             message=self.message,
             error=self.error,
             created_at=self.created_at,
@@ -742,10 +753,12 @@ class TaskQueue:
                 return False
             if task.state == "queued":
                 task.state = "paused"
+                task.speed_tracker.pause()
                 task.message = "已暂停（等待开始）"
             elif task.state == "running":
                 task.pause_token.pause()
                 task.state = "paused"
+                task.speed_tracker.pause()
                 task.message = "已暂停"
             else:
                 return False
@@ -761,8 +774,10 @@ class TaskQueue:
                 return False
             if not task.started:
                 task.state = "queued"
+                task.speed_tracker.reset()
                 task.message = ""
             else:
+                task.speed_tracker.reset()
                 task.pause_token.resume()
                 task.state = "running"
                 task.message = "继续下载"
@@ -781,8 +796,10 @@ class TaskQueue:
                     continue
                 if not task.started:
                     task.state = "queued"
+                    task.speed_tracker.reset()
                     task.message = ""
                 else:
+                    task.speed_tracker.reset()
                     task.pause_token.resume()
                     task.state = "running"
                     task.message = "继续下载"
@@ -799,6 +816,7 @@ class TaskQueue:
             task = self._tasks.get(int(task_id))
             if task is None or task.state in TERMINAL_STATES:
                 return False
+            task.speed_tracker.reset()
             if not task.started:
                 task.state = "cancelled"
                 task.finished_at = time.time()
@@ -1091,6 +1109,7 @@ class TaskQueue:
             task.state = state
             task.finished_at = time.time()
             task.error = error
+            task.speed_tracker.reset()
             if message:
                 task.message = message
             elif state == "succeeded":
@@ -1123,6 +1142,10 @@ class TaskQueue:
                 task.files_total = max(0, int(files_total))
             if message is not None:
                 task.message = str(message)
+            if task.state == "running" and (
+                done_bytes is not None or total_bytes is not None
+            ):
+                task.speed_tracker.update(task.done_bytes, task.total_bytes)
         self._notify()
 
     def _log_task(self, task: QueueTask, message: str) -> None:

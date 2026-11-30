@@ -32,7 +32,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import deque
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -1273,3 +1275,130 @@ def human_size(value: int | float) -> str:
             return f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} GB"
+
+
+@dataclass(frozen=True)
+class SpeedMetrics:
+    """Instantaneous throughput and estimated remaining seconds."""
+
+    bytes_per_sec: float = 0.0
+    eta_seconds: float | None = None
+
+
+class SpeedTracker:
+    """Pause-aware sliding-window download throughput and ETA estimator."""
+
+    def __init__(
+        self,
+        *,
+        window_seconds: float = 5.0,
+        min_span: float = 0.25,
+        stall_timeout: float = 3.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._window_seconds = max(0.5, float(window_seconds))
+        self._min_span = max(0.05, float(min_span))
+        self._stall_timeout = max(0.5, float(stall_timeout))
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._samples: deque[tuple[float, int]] = deque()
+        self._last_done = 0
+        self._last_total = 0
+        self._last_progress_at: float | None = None
+        self._last_speed = 0.0
+
+    def reset(self) -> None:
+        with self._lock:
+            self._samples.clear()
+            self._last_done = 0
+            self._last_total = 0
+            self._last_progress_at = None
+            self._last_speed = 0.0
+
+    def pause(self) -> None:
+        self.reset()
+
+    def update(self, done_bytes: int, total_bytes: int = 0) -> SpeedMetrics:
+        now = float(self._clock())
+        done = max(0, int(done_bytes))
+        total = max(0, int(total_bytes))
+        with self._lock:
+            if done < self._last_done or (
+                total > 0
+                and self._last_total > 0
+                and total != self._last_total
+                and done <= self._last_done
+            ):
+                self._samples.clear()
+                self._last_progress_at = None
+                self._last_speed = 0.0
+            if not self._samples or done > self._last_done:
+                self._last_progress_at = now
+            self._last_done = done
+            if total > 0:
+                self._last_total = total
+            self._samples.append((now, done))
+            self._trim_locked(now)
+            return self._compute_locked(now, total)
+
+    def sample(self, *, total_bytes: int | None = None) -> SpeedMetrics:
+        now = float(self._clock())
+        with self._lock:
+            total = (
+                max(0, int(total_bytes))
+                if total_bytes is not None
+                else self._last_total
+            )
+            self._trim_locked(now)
+            return self._compute_locked(now, total)
+
+    def _trim_locked(self, now: float) -> None:
+        cutoff = now - self._window_seconds
+        while len(self._samples) > 2 and self._samples[0][0] < cutoff:
+            self._samples.popleft()
+
+    def _compute_locked(self, now: float, total: int) -> SpeedMetrics:
+        if (
+            self._last_progress_at is not None
+            and (now - self._last_progress_at) > self._stall_timeout
+        ):
+            self._last_speed = 0.0
+            return SpeedMetrics(bytes_per_sec=0.0, eta_seconds=None)
+
+        speed = 0.0
+        if len(self._samples) >= 2:
+            first_time, first_bytes = self._samples[0]
+            span = now - first_time
+            if span >= self._min_span:
+                speed = max(0.0, (self._last_done - first_bytes) / span)
+        self._last_speed = speed
+
+        eta: float | None = None
+        if speed > 0.0 and total > self._last_done:
+            eta = (total - self._last_done) / speed
+        return SpeedMetrics(bytes_per_sec=speed, eta_seconds=eta)
+
+
+def format_speed(bytes_per_sec: float | None) -> str:
+    """Format bytes/second for UI display, returning '—' when idle/stalled."""
+    if bytes_per_sec is None or not math.isfinite(bytes_per_sec) or bytes_per_sec <= 0:
+        return "—"
+    return f"{human_size(bytes_per_sec)}/s"
+
+
+def format_eta(seconds: float | None) -> str:
+    """Format remaining download seconds into concise Chinese text."""
+    if seconds is None or not math.isfinite(seconds) or seconds < 0:
+        return "—"
+    if seconds < 1.0:
+        return "<1秒"
+    total_sec = int(math.ceil(seconds))
+    if total_sec < 60:
+        return f"{total_sec}秒"
+    minutes, rem_sec = divmod(total_sec, 60)
+    if minutes < 60:
+        return f"{minutes}分{rem_sec:02d}秒"
+    hours, rem_min = divmod(minutes, 60)
+    if hours <= 99:
+        return f"{hours}小时{rem_min:02d}分"
+    return ">99小时"

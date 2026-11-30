@@ -203,6 +203,7 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     self.assertEqual(app.queue_badge_label.cget("text"), "1")
                     app.show_page("queue")
                     app.update()
+                    self.assertIn("speed_eta", app.queue_page.tree["columns"])
                     self.assertEqual(
                         str(app.queue_page.resume_all_button.cget("state")),
                         "normal",
