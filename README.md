@@ -1,6 +1,12 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。**0.12.0 已发布**：在 0.11.0 基础上完成 **工程稳固、大模块解耦与只读更新提醒**，并保留 0.11.0 及以前全部能力：
+一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。**0.12.1 已发布**：在 0.12.0 基础上完成 **全仓减法重构与交互收口**（净删 3,146 行代码及 6 个冗余文件），并保留 0.12.0 及以前全部核心能力：
+
+- **GUI 下载通路统一收口至后台队列（0.12.1）**：下载页与内容页所有安装/整合包导入操作统一通过 `TaskQueue` 后台执行，天然支持暂停/继续/取消、速度/ETA 与断点持久化，消除双套下载线程与重复进度控件；保留「检查完整性」页内执行。
+- **代码瘦身与去重（0.12.1）**：清理零引用死代码、遗留原型与孤立测试资源，移除 `app.py`/`content_tab.py` 过渡门面并精简 `core/content/__init__.py` 63 个未使用导出；将跨模块重复的符号链接检测、目录清理、原子写盘、文件校验与弹窗置顶收敛至既有基础模块。
+- **交互与 CLI 精简（0.12.1）**：移除二级弹窗 `JavaLinksDialog`（改为“官网下载 Java”一键打开 Adoptium 官网）；`mc_launcher/launcher.py` 聚焦启动、安装/校验、微软账户、崩溃诊断与更新检查，裁剪 1,088 行与 GUI 重叠的重型交互 CLI（CurseForge 在线 API 与本地 `manifest.json` 完整保留）。
+
+0.12.0 已包含能力：
 
 - **CI 门禁与 Tag 自动发版（0.12.0）**：新增 `pyproject.toml`（`ruff` `E/F/W` 规则），在 `ci.ps1` 与 `.github/workflows/ci.yml` 接入 `ruff check` 与 `scripts/preflight.ps1`；新增 `.github/workflows/release.yml`，推送 `v*` Tag 自动校验版本号与全门禁、打包便携压缩包、生成 `SHA256SUMS.txt` 并创建 Draft GitHub Release。
 - **核心与 UI 大模块解耦（0.12.0）**：将 3,053 行的 `core/content.py` 拆分为纯标准库子包 `mc_launcher/core/content/`（`models` / `sources` / `curseforge` / `installer` / `modpack_archive` + 兼容重导出）；将 `ui/window.py`（3,284 行）与 `ui/pages/content_page.py`（2,185 行）分别拆为职责清晰的控制器/浏览器/安装 Mixin 模块，全仓消除 2,000+ 行单文件。
@@ -726,15 +732,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 产物：
 
 - `dist\MinecraftLauncher\MinecraftLauncher.exe`
-- `release\MinecraftLauncher-0.12.0-win64.zip`
+- `release\MinecraftLauncher-0.12.1-win64.zip`
 
 发布包是 **onedir**，必须保留 `MinecraftLauncher.exe` 和 `_internal` 文件夹；不能只复制 exe。
 
-0.12.0 发布包的大小与 SHA-256 见 `process.md`（发布包内 README 不写入自身哈希以避免循环）。
+0.12.1 发布包的大小与 SHA-256 见 `process.md`（发布包内 README 不写入自身哈希以避免循环）。
 
 配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录、外观主题与更新检查偏好会自动保存。
 
 ## 已验证范围（2026-12-01）
+
+0.12.1（全仓减法重构 + 队列下载收口，已打包）：
+
+- **272 个单元/UI 冒烟/安全测试全部通过**；`py -m compileall -q mc_launcher tests`、`py -m ruff check mc_launcher tests`、`.\ci.ps1` 与 `.\scripts\preflight.ps1 -Release` 通过；exe 冒烟标题 `Minecraft Launcher 0.12.1`。
+- **减法瘦身与边界守护**：净删 3,146 行冗余/死代码与 6 个过期文件；GUI 下载安装统一经由 `TaskQueue` 调度；`mc_launcher/core/` 与 `launcher.py` 继续通过递归 AST 纯标准库边界校验。
 
 0.12.0（工程稳固 + 模块解耦 + 只读更新提醒，已打包）：
 

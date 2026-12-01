@@ -1,12 +1,12 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
 - **更新时间**：2026-12-01（Asia/Shanghai）
-- **当前版本**：`0.12.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；当前分支 `solo/subtraction-refactor` 已完成 4 阶段减法重构，待用户确认合并 `main`）
-- **发布包**：`release\MinecraftLauncher-0.12.0-win64.zip`（21,832,495 字节 / 1028 条目；SHA-256 `A48C2139CDCAFDA2C5B4133A93930EF4557917D9959829E8D5C97CDBDADFDD7D`）
+- **当前版本**：`0.12.1`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `solo/subtraction-refactor` 并发布 `0.12.1`）
+- **发布包**：`release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目；SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
-- **当前结论**：**272 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1` 通过；`solo/subtraction-refactor` 分支完成全仓 4 层减法重构（净删 3,000+ 行死代码、重复工具、遗留门面、双下载通路与重型重复 CLI）。微软 allowlist 已于 2026-11-03 生效（实网登录、1.20.1 启动与 `online-mode=true` 服务器通过）。
+- **当前结论**：**272 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.12.1` 已打包，包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.12.1` 正常。微软 allowlist 已于 2026-11-03 生效（实网登录、1.20.1 启动与 `online-mode=true` 服务器通过）。
 
 > **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.8.0 的详尽实现说明、安全设计详述、历史问题清单与逐版本回归记录已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
@@ -55,6 +55,7 @@
 | 0.10.0 | 完成 | 玩家体验深化：按版本独立配置与直连/强停、已安装内容管理与手动更新原子替换、崩溃自动诊断与脱敏 ZIP 导出 |
 | 0.11.0 | 完成 | 下载与视觉提效：全链路实时下载速度与 ETA、内容页异步缩略图（`ICON_HOSTS` + 缓存清理 `icons` + GUI Pillow）、浅色模式全页巡检修复与脱敏代表截图 |
 | 0.12.0 | 完成 | 工程稳固与只读更新提醒：`ruff`+`preflight`+`v*` Tag Draft 发版、`core/content/`/`ui/controllers/`/`content_page` 拆解、`UPDATE_HOSTS` 只读更新检查 + 24h 缓存 + `UpdateDialog` + CLI `--check-update` |
+| 0.12.1 | 完成 | 全仓减法重构与交互收口：净删 3,146 行死代码/重复工具/遗留门面、GUI 下载统一收口 `TaskQueue`、移除 `JavaLinksDialog` 与 1,088 行重型重复 CLI（保留 CurseForge 与安全核心） |
 
 - **测试基线**：**272 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
 - **环境要点**：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3 + `--collect-data customtkinter`）；本地另有 Java 8/11/17/22/23/27；公开仓库 remote 为 SSH。
@@ -63,7 +64,7 @@
 
 ## 2. 交付物与关键路径
 
-- **发布包**：`release\MinecraftLauncher-0.12.0-win64.zip`（21,832,495 字节 / 1028 条目；SHA-256 `A48C2139CDCAFDA2C5B4133A93930EF4557917D9959829E8D5C97CDBDADFDD7D`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
+- **发布包**：`release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目；SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
 - **代码地图**：
   - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`icon_loader.py`、`controllers/`、`pages/`、`dialogs/`）、`mc_launcher/launcher.py`（精简核心 CLI）
   - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`，仅 GUI 层）、`requirements-dev.txt`（`pyinstaller==6.22.3`、`ruff==0.12.0`）、`pyproject.toml`
@@ -95,7 +96,7 @@
 
 ## 4. 最近交接记录
 
-- **2026-12-01 `solo/subtraction-refactor`（全仓减法重构，待合并 `main`）**：分 4 个独立提交完成减法瘦身（净删 3,000+ 行，272 测试 + `ruff` + `ci.ps1` 通过，完整保留 CurseForge 在线 API / `manifest.json` 与 `tests/manual_download_check.py`）：
+- **2026-12-01 `0.12.1` 发布**：快进合并 `solo/subtraction-refactor`（`9c5cb99`，4 层减法重构 + 文档同步，净删 3,146 行、完整保留 CurseForge 在线 API / `manifest.json` 与 `tests/manual_download_check.py`），`APP_VERSION` 升至 `0.12.1`；272 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目，SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`），exe 冒烟标题 `Minecraft Launcher 0.12.1`，并推送 `v0.12.1` Tag 触发 Draft Release。
   - Tier 1（`e2a7b24`）：删除遗留原型 `minecraft_releases.py`、孤立 fixture `modrinth_search_datapack.json` 与 25 处零生产引用死代码/过期 API（`fetch_fabric_games`、`DownloadReport`、`download_and_install_modpack`、`build_content_plan_for_version` 等）。
   - Tier 2（`db2a691`）：移除 `mc_launcher/app.py` / `content_tab.py` 兼容门面、`core/content/__init__.py` 精简 63 个零外部引用导出；将 5 份 `_is_link_like`、`_remove_tree`/`_resolved`/`_clamp_int`、`_write_atomic`、`_unlink_quietly`、`file_matches`、弹窗 `_bring_front` 与 `_append_dl_log`/`_event_dl_log` 收敛至现有基础模块。
   - Tier 3（`cf3a63e`）：下载页与内容页的 GUI 安装通路统一收口至后台 `TaskQueue`（保留「检查完整性」页内执行），删除 ~720 行重复直装线程、进度/暂停/取消控件与旧“下载队列…”按钮。

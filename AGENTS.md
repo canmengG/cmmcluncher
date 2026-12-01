@@ -11,9 +11,9 @@ Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（Python 3.13，Py
 - **分层依赖边界**：
   - `mc_launcher/core/` 与 CLI（`mc_launcher/launcher.py`）：**严格仅用 Python 标准库**，不引入 `requests`、`httpx` 等第三方运行时或网络依赖。
   - GUI 层（`mc_launcher/ui/`）：自 `0.9.0` 起使用固定版本在 `requirements.txt` 的轻量封装（`customtkinter==5.2.2`、`pillow==12.0.0`）。
-- **当前版本**：`0.12.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **发布包**：`release\MinecraftLauncher-0.12.0-win64.zip`（21,832,495 字节 / 1028 条目，
-  SHA-256 `A48C2139CDCAFDA2C5B4133A93930EF4557917D9959829E8D5C97CDBDADFDD7D`）
+- **当前版本**：`0.12.1`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **发布包**：`release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目，
+  SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`）
 - **公开仓库**：<https://github.com/canmengG/cmmcluncher>（`main`）
 - **本机工作区**：`F:\project\mclunch`
 
