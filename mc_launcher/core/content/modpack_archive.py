@@ -19,12 +19,13 @@ from ..net import (
     DownloadSpec,
     HttpClient,
     PauseToken,
+    file_matches,
     human_size,
 )
 from ..safety import is_within, safe_component
 from ..storage import cache_dir
 from .curseforge import CurseForgeSource
-from .installer import _default_client, _file_matches
+from .installer import _default_client
 from .models import (
     CURSEFORGE_MANUAL_LIST_NAME,
     MAX_CONTENT_FILE_BYTES,
@@ -729,7 +730,9 @@ def install_modpack(
         if not is_within(instance_dir, dest):
             failures.append(f"{item.path}：路径越界")
             continue
-        if dest.is_file() and _file_matches(dest, item.sha1, item.size):
+        if dest.is_file() and file_matches(
+            dest, item.sha1, item.size or None, require_sha1=True
+        ):
             outcome.skipped_files += 1
             state.files_done += 1
             completed_bytes += item.size or 0
@@ -858,7 +861,7 @@ def download_modpack_archive(
         download_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise ContentError(f"无法创建整合包缓存目录：{download_dir}\n{exc}") from exc
-    if not _file_matches(archive_path, file.sha1, file.size):
+    if not file_matches(archive_path, file.sha1, file.size or None, require_sha1=True):
         http.validate_initial(file.url)
         http.download_file(
             DownloadSpec(

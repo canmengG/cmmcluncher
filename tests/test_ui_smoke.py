@@ -313,13 +313,7 @@ class LauncherUiSmokeTests(unittest.TestCase):
                 finally:
                     self._destroy_app(app)
 
-    def test_facades_and_core_cli_boundary(self) -> None:
-        import mc_launcher.app as app_facade
-        import mc_launcher.content_tab as content_facade
-
-        self.assertIs(app_facade.LauncherApp, LauncherApp)
-        self.assertIs(content_facade.ContentTab, content_facade.ContentPage)
-
+    def test_core_cli_boundary(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         targets = list((repo_root / "mc_launcher" / "core").rglob("*.py")) + [
             repo_root / "mc_launcher" / "launcher.py"

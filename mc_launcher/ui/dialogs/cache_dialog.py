@@ -21,6 +21,7 @@ from ..theme import (
     MUTED,
     SUBTLE,
     TEXT,
+    bring_toplevel_front,
     center_toplevel,
     make_button,
     make_checkbox,
@@ -50,15 +51,7 @@ class CacheDialog(ctk.CTkToplevel):
         self.reload()
         self.protocol("WM_DELETE_WINDOW", self._close)
         center_toplevel(self, owner, 840, 520)
-        self.after(20, self._bring_front)
-
-    def _bring_front(self) -> None:
-        try:
-            if self.winfo_exists():
-                self.lift()
-                self.focus_set()
-        except tk.TclError:
-            pass
+        self.after(20, lambda: bring_toplevel_front(self))
 
     def _build(self) -> None:
         outer = ctk.CTkFrame(self, fg_color="transparent")

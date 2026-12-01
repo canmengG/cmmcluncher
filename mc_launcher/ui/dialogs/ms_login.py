@@ -24,6 +24,7 @@ from ..theme import (
     CARD,
     MUTED,
     TEXT,
+    bring_toplevel_front,
     center_toplevel,
     make_button,
     make_card,
@@ -58,16 +59,8 @@ class MicrosoftLoginDialog(ctk.CTkToplevel):
             self.grab_set()
         except tk.TclError:
             pass
-        self.after(20, self._bring_front)
+        self.after(20, lambda: bring_toplevel_front(self))
         self.after(120, self._poll)
-
-    def _bring_front(self) -> None:
-        try:
-            if self.winfo_exists():
-                self.lift()
-                self.focus_set()
-        except tk.TclError:
-            pass
 
     def _build(self) -> None:
         body = ctk.CTkFrame(self, fg_color="transparent")

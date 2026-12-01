@@ -37,6 +37,7 @@ from .net import (
     PauseToken,
     PROVIDER_HOSTS,
     SpeedTracker,
+    _unlink_quietly,
     format_speed,
     human_size,
     sha1_file,
@@ -1469,13 +1470,6 @@ def _bytes_sha1(payload: bytes) -> str:
     import hashlib
 
     return hashlib.sha1(payload).hexdigest()
-
-
-def _unlink_quietly(path: Path) -> None:
-    try:
-        path.unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 def format_verify_report(report: VerifyReport) -> str:

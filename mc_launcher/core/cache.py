@@ -20,9 +20,7 @@ links/reparse points are unlinked instead of followed.
 from __future__ import annotations
 
 import os
-import shutil
 import stat
-import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,7 +31,7 @@ from .icons import icon_cache_dir
 from .mirrors import SOURCES
 from .models import GameRoot
 from .net import human_size
-from .safety import is_within
+from .safety import is_link_like, is_within, remove_tree as _remove_tree, resolved_path as _resolved
 from .storage import cache_dir, installer_cache_dir
 
 CATEGORY_MANIFESTS = "manifests"
@@ -348,37 +346,8 @@ def _target_is_safe(target: CacheTarget, game_root: GameRoot | None) -> tuple[bo
     return True, ""
 
 
-def _resolved(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except OSError:
-        return path.absolute()
-
-
 def _is_link_like(path: Path) -> bool:
-    try:
-        if path.is_symlink():
-            return True
-        if hasattr(os.path, "isjunction") and os.path.isjunction(path):  # type: ignore[attr-defined]
-            return True
-        attributes = getattr(path.lstat(), "st_file_attributes", 0)
-        return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
-    except OSError:
-        return False
-
-
-def _remove_tree(path: Path) -> None:
-    def on_error(function, target, exc_info):  # type: ignore[no-untyped-def]
-        try:
-            os.chmod(target, stat.S_IWRITE)
-            function(target)
-        except OSError:
-            raise exc_info[1] if isinstance(exc_info, tuple) else exc_info
-
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=on_error)
-    else:  # pragma: no cover - Python 3.10/3.11 compatibility
-        shutil.rmtree(path, onerror=on_error)
+    return is_link_like(path, fail_closed=False)
 
 
 def _delete_path(path: Path) -> tuple[int, int]:

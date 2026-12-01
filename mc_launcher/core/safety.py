@@ -7,7 +7,11 @@ selected game root or create invalid Windows file names.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import stat
+import sys
 from pathlib import Path, PurePosixPath
 
 from .errors import VersionError
@@ -106,3 +110,46 @@ def is_within(base: Path, candidate: Path) -> bool:
 
 def posix_relpath(path: Path) -> str:
     return PurePosixPath(*path.parts).as_posix()
+
+
+def resolved_path(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except OSError:
+        return path.absolute()
+
+
+def is_link_like(path: Path, *, fail_closed: bool = True) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        if hasattr(os.path, "isjunction") and os.path.isjunction(path):  # type: ignore[attr-defined]
+            return True
+        attributes = getattr(path.lstat(), "st_file_attributes", 0)
+        return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return fail_closed
+
+
+def remove_tree(path: Path) -> None:
+    def on_error(function, target, exc_info):  # type: ignore[no-untyped-def]
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            function(target)
+        except OSError:
+            raise exc_info[1] if isinstance(exc_info, tuple) else exc_info
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=on_error)
+    else:  # pragma: no cover - Python 3.10/3.11 compatibility
+        shutil.rmtree(path, onerror=on_error)
+
+
+def clamp_int(value: object, low: int, high: int, default: int) -> int:
+    try:
+        parsed = int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, parsed))

@@ -80,7 +80,7 @@ class QueueControllerMixin:
         self._post("queue_changed")
 
     def _queue_log(self, message: str, level: str = "info") -> None:
-        self._post("dl_log", message, level)
+        self._post("log", message, level)
 
     def _event_queue_changed(self) -> None:
         if self._closing:
@@ -362,7 +362,7 @@ class QueueControllerMixin:
         )
         runner = self._build_queue_runner("install", spec)
         self.task_queue.add("install", title, detail, runner, spec=spec)
-        self._append_dl_log(f"已加入下载队列：{title}", "info")
+        self._append_log(f"已加入下载队列：{title}", "info")
         self.dl_status_var.set("已加入下载队列；可在左侧“下载队列”页查看进度")
 
     def enqueue_content_install(
@@ -381,7 +381,7 @@ class QueueControllerMixin:
         spec = content_task_spec(plan, segments=self._segments_value())
         runner = self._build_queue_runner("content", spec, client=client)
         self.task_queue.add("content", task_title, task_detail, runner, spec=spec)
-        self._append_dl_log(f"已加入下载队列：{task_title}", "info")
+        self._append_log(f"已加入下载队列：{task_title}", "info")
 
     def enqueue_modpack_install(
         self,
@@ -412,7 +412,7 @@ class QueueControllerMixin:
         )
         runner = self._build_queue_runner("modpack", spec, client=client)
         self.task_queue.add("modpack", task_title, str(game_root), runner, spec=spec)
-        self._append_dl_log(f"已加入下载队列：{task_title}", "info")
+        self._append_log(f"已加入下载队列：{task_title}", "info")
 
     def enqueue_archive_install(
         self,
@@ -441,13 +441,13 @@ class QueueControllerMixin:
         self.task_queue.add(
             "modpack", task_title, str(plan.game_dir), runner, spec=spec
         )
-        self._append_dl_log(f"已加入下载队列：{task_title}", "info")
+        self._append_log(f"已加入下载队列：{task_title}", "info")
 
     def _event_queue_install_done(self, version_id: str, healthy: bool) -> None:
         if self._closing:
             return
         tag = "success" if healthy else "warning"
-        self._append_dl_log(
+        self._append_log(
             f"队列安装完成：{version_id}"
             + ("" if healthy else "（仍有文件未通过校验）"),
             tag,
@@ -462,7 +462,7 @@ class QueueControllerMixin:
     ) -> None:
         if self._closing:
             return
-        self._append_dl_log(f"队列内容下载完成：{message}", "success")
+        self._append_log(f"队列内容下载完成：{message}", "success")
         try:
             self.content_page.refresh_context()
         except Exception:  # noqa: BLE001 - the tab may be closing
@@ -473,7 +473,7 @@ class QueueControllerMixin:
     ) -> None:
         if self._closing:
             return
-        self._append_dl_log(
+        self._append_log(
             f"队列整合包安装完成：{message}",
             "success" if launchable else "warning",
         )

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from ..net import CONTENT_HOSTS, DownloadSpec, HttpClient, PauseToken, sha1_file
+from ..net import CONTENT_HOSTS, DownloadSpec, HttpClient, PauseToken, file_matches
 from ..safety import is_within
 from .models import (
     CONTENT_TYPES,
@@ -269,15 +269,6 @@ def _default_client(logger: Callable[[str], None] | None = None) -> HttpClient:
     )
 
 
-def _file_matches(path: Path, sha1: str, size: int = 0) -> bool:
-    try:
-        if size and path.stat().st_size != size:
-            return False
-        return bool(sha1) and sha1_file(path).lower() == sha1.lower()
-    except OSError:
-        return False
-
-
 def install_content(
     plan: ContentInstallPlan,
     *,
@@ -310,7 +301,7 @@ def install_content(
             log(f"警告：旧版本文件清理失败 {replace_target.name}：{exc}")
 
     if plan.dest.exists() and not plan.overwrite:
-        if _file_matches(plan.dest, plan.file.sha1, plan.file.size):
+        if file_matches(plan.dest, plan.file.sha1, plan.file.size or None, require_sha1=True):
             _cleanup_replaced()
             record_content_install(plan)
             return ContentInstallOutcome(

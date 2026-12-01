@@ -53,6 +53,7 @@ from ..theme import (
     RED,
     TEXT,
     YELLOW,
+    bring_toplevel_front,
     center_toplevel,
     configure_textbox_tags,
     make_button,
@@ -104,16 +105,8 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
         center_toplevel(self, owner, 1040, min(920, max(740, screen_height - 90)))
         self._refresh_info()
         self._on_root_changed()
-        self.after(20, self._bring_front)
+        self.after(20, lambda: bring_toplevel_front(self))
         self.after(80, self._load_catalog)
-
-    def _bring_front(self) -> None:
-        try:
-            if self.winfo_exists():
-                self.lift()
-                self.focus_set()
-        except tk.TclError:
-            pass
 
     def _setup_variables(self) -> None:
         owner = self.owner

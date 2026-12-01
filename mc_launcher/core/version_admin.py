@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
-import stat
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -21,7 +19,7 @@ from typing import Iterable
 from .errors import LauncherError, VersionError
 from .models import GameRoot, VersionSummary
 from .paths import has_isolated_game_data
-from .safety import safe_component
+from .safety import is_link_like, remove_tree as _remove_tree, resolved_path as _resolved, safe_component
 from .version import list_versions
 
 TRASH_PREFIX = ".mc-launcher-delete-"
@@ -168,15 +166,7 @@ def list_version_details(root: GameRoot) -> list[VersionDetails]:
 
 
 def _is_link_like(path: Path) -> bool:
-    try:
-        if path.is_symlink():
-            return True
-        if hasattr(os.path, "isjunction") and os.path.isjunction(path):  # type: ignore[attr-defined]
-            return True
-        attributes = getattr(path.lstat(), "st_file_attributes", 0)
-        return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
-    except OSError:
-        return False
+    return is_link_like(path, fail_closed=False)
 
 
 def _resolve_folder(root: GameRoot, identifier: str) -> Path:
@@ -282,29 +272,6 @@ def remove_version(
         freed_bytes=size,
         file_count=files,
     )
-
-
-def _remove_tree(path: Path) -> None:
-    def on_error(function, target, exc_info):  # type: ignore[no-untyped-def]
-        try:
-            os.chmod(target, stat.S_IWRITE)
-            function(target)
-        except OSError:
-            raise exc_info[1] if isinstance(exc_info, tuple) else exc_info
-
-    import sys
-
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=on_error)
-    else:  # pragma: no cover - Python 3.10/3.11 compatibility
-        shutil.rmtree(path, onerror=on_error)
-
-
-def _resolved(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except OSError:
-        return path.absolute()
 
 
 def format_version_table(details: Iterable[VersionDetails]) -> str:

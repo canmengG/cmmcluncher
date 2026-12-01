@@ -48,7 +48,7 @@ from .errors import VersionError
 from .mirrors import DEFAULT_SOURCE_ID, get_source
 from .modpack import ModpackInstancePlan
 from .net import CONTENT_HOSTS, CancelledError, PauseToken, SpeedTracker, validate_url
-from .safety import normalise_sha1, safe_component
+from .safety import clamp_int as _clamp_int, normalise_sha1, safe_component
 from .storage import app_data_dir
 
 TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled"})
@@ -84,14 +84,6 @@ def queue_state_path() -> Path:
 # ---------------------------------------------------------------------------
 # JSON-serialisable task specs and safe reconstruction helpers
 # ---------------------------------------------------------------------------
-
-
-def _clamp_int(value: Any, low: int, high: int, default: int) -> int:
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        return default
-    return max(low, min(high, parsed))
 
 
 def _iso_or_none(value: datetime | None) -> str | None:

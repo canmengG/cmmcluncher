@@ -13,7 +13,7 @@ from typing import Any
 
 from .errors import LauncherError, VersionError
 from .models import LaunchOptions, MicrosoftAccount, VersionSummary
-from .safety import is_within
+from .safety import clamp_int as _clamp_int, is_link_like as _is_link_like, is_within
 
 PROFILE_FILENAME = ".mc-launcher-profile.json"
 PROFILE_SCHEMA = 1
@@ -40,25 +40,6 @@ _HOSTNAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[
 _FORBIDDEN_SERVER_CHARS = set(" \t\r\n/\\@?#;&|$`<>\"'")
 _SEMVER_RE = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?")
 _SNAPSHOT_RE = re.compile(r"^(\d{2})w(\d{2})")
-
-
-def _is_link_like(path: Path) -> bool:
-    try:
-        if path.is_symlink():
-            return True
-        if hasattr(os.path, "isjunction") and os.path.isjunction(path):  # type: ignore[attr-defined]
-            return True
-    except OSError:
-        return True
-    return False
-
-
-def _clamp_int(value: object, *, default: int, low: int, high: int) -> int:
-    try:
-        parsed = int(str(value).strip())
-    except (TypeError, ValueError):
-        return default
-    return max(low, min(high, parsed))
 
 
 def parse_jvm_args(raw: str) -> tuple[str, ...]:

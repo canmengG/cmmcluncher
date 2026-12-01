@@ -36,6 +36,7 @@ from ..theme import (
     TEXT,
     YELLOW,
     apply_window_icon,
+    bring_toplevel_front,
     center_toplevel,
     configure_textbox_tags,
     make_button,
@@ -73,15 +74,7 @@ class UpdateDialog(ctk.CTkToplevel):
         self._build_ui()
         self.apply_result(result)
         center_toplevel(self, owner, 680, 500)
-        self.after(20, self._bring_front)
-
-    def _bring_front(self) -> None:
-        try:
-            if self.winfo_exists():
-                self.lift()
-                self.focus_set()
-        except tk.TclError:
-            pass
+        self.after(20, lambda: bring_toplevel_front(self))
 
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=1)

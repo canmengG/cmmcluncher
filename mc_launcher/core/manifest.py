@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -14,7 +13,7 @@ from .errors import LauncherError, VersionError
 from .mirrors import DownloadSource
 from .net import HttpClient
 from .safety import normalise_sha1, safe_component
-from .storage import cache_dir
+from .storage import cache_dir, write_bytes_atomic as _write_atomic
 
 MANIFEST_TTL_SECONDS = 600
 MAX_MANIFEST_VERSIONS = 5000
@@ -95,13 +94,6 @@ def _manifest_cache_path(source: DownloadSource, root: Path | None = None) -> Pa
 def _read_json_file(path: Path) -> Any:
     with path.open("r", encoding="utf-8-sig") as file:
         return json.load(file)
-
-
-def _write_atomic(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
 
 
 def _parse_manifest_payload(source: DownloadSource, payload: bytes) -> tuple[dict[str, Any], Manifest]:

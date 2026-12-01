@@ -17,6 +17,7 @@ from typing import Iterable
 from .. import APP_NAME, APP_VERSION
 from .errors import LauncherError
 from .installed import scan_installed_items
+from .safety import is_link_like as _is_link_like
 
 MAX_READ_BYTES = 256 * 1024
 MAX_EXCERPT_CHARS = 12_000
@@ -126,20 +127,6 @@ _RE_IP_BRACKET = re.compile(r"(\[/)(?:\d{1,3}\.){3}\d{1,3}(:\d+\])")
 _RE_IP_SERVER_KV = re.compile(r"(server=)(?:\d{1,3}\.){3}\d{1,3}", re.IGNORECASE)
 
 _RE_CLASS_VER = re.compile(r"class file version (\d+)\.0", re.IGNORECASE)
-
-
-def _is_link_like(path: Path) -> bool:
-    try:
-        if path.is_symlink():
-            return True
-        if hasattr(os.path, "isjunction") and os.path.isjunction(path):  # type: ignore[attr-defined]
-            return True
-        attrs = getattr(path.lstat(), "st_file_attributes", 0)
-        return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
 
 
 def _redact_guid(match: re.Match[str]) -> str:

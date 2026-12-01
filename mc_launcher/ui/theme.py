@@ -101,6 +101,15 @@ def center_toplevel(
     dialog.geometry(f"{width}x{height}+{x}+{y}")
 
 
+def bring_toplevel_front(window: tk.Misc) -> None:
+    try:
+        if window.winfo_exists():
+            window.lift()
+            window.focus_set()
+    except tk.TclError:
+        pass
+
+
 def apply_ttk_styles(root: tk.Misc, font_family: str) -> None:
     """Configure themed ttk.Treeview styles matching the current light/dark mode."""
     style = ttk.Style(root)

@@ -668,7 +668,7 @@ class HttpClient:
             _unlink_quietly(part)
             raise CancelledError("下载已取消。")
 
-        if dest.is_file() and _file_matches(dest, spec.sha1, spec.size, deep=bool(spec.sha1)):
+        if dest.is_file() and file_matches(dest, spec.sha1, spec.size, deep=bool(spec.sha1)):
             # A leftover partial file is useless once the destination is valid.
             _unlink_quietly(part)
             self._remove_segments(part)
@@ -1249,11 +1249,18 @@ def sha1_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _file_matches(
-    path: Path, sha1: str | None, size: int | None, *, deep: bool
+def file_matches(
+    path: Path,
+    sha1: str | None,
+    size: int | None = None,
+    *,
+    deep: bool = True,
+    require_sha1: bool = False,
 ) -> bool:
     try:
         if size is not None and path.stat().st_size != size:
+            return False
+        if require_sha1 and not sha1:
             return False
         if deep and sha1:
             return sha1_file(path).lower() == sha1.lower()

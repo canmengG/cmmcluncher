@@ -1824,7 +1824,7 @@ def main() -> int:
             file=sys.stderr,
         )
     try:
-        from .app import main as ui_main
+        from .ui import main as ui_main
     except ImportError as exc:
         print(f"ERROR: Tkinter is not available: {exc}", file=sys.stderr)
         return 1

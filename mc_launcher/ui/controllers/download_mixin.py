@@ -170,8 +170,8 @@ class DownloadControllerMixin:
         self._dl_generation += 1
         generation = self._dl_generation
         self._dl_set_busy(True, "正在获取远程版本列表…")
-        self._append_dl_log(f"下载源：{source.name}", "info")
-        self._append_dl_log(f"安装目录：{root.root}", "muted")
+        self._append_log(f"下载源：{source.name}", "info")
+        self._append_log(f"安装目录：{root.root}", "muted")
 
         def worker() -> None:
             try:
@@ -180,13 +180,13 @@ class DownloadControllerMixin:
                     strict_redirects=source.strict_redirects,
                     timeout=10.0,
                     retries=1,
-                    logger=lambda message: self._post("dl_log", message, "muted"),
+                    logger=lambda message: self._post("log", message, "muted"),
                 )
                 manifest = load_manifest(
                     source,
                     client=client,
                     force=True,
-                    logger=lambda message: self._post("dl_log", message, "muted"),
+                    logger=lambda message: self._post("log", message, "muted"),
                 )
                 self._post("dl_manifest", generation, manifest)
             except Exception as exc:  # noqa: BLE001
@@ -200,13 +200,13 @@ class DownloadControllerMixin:
         self._remote_manifest = manifest
         self._remote_versions = manifest.versions
         self._dl_set_busy(False, "远程版本列表已加载")
-        self._append_dl_log(
+        self._append_log(
             f"获取到 {len(manifest.versions)} 个版本（最新正式版 "
             f"{manifest.latest_release or '-'}，最新快照 {manifest.latest_snapshot or '-'}）。",
             "success",
         )
         if manifest.from_cache:
-            self._append_dl_log("当前使用本地缓存的版本清单。", "warning")
+            self._append_log("当前使用本地缓存的版本清单。", "warning")
         self._dl_refresh_tree(select_default=True)
         if self._dl_selected_version_id() is None:
             self._dl_on_loader_change()
@@ -333,7 +333,7 @@ class DownloadControllerMixin:
                     strict_redirects=source.strict_redirects,
                     timeout=15.0,
                     retries=1,
-                    logger=lambda message: self._post("dl_log", message, "muted"),
+                    logger=lambda message: self._post("log", message, "muted"),
                 )
                 if loader == "fabric":
                     builds = fetch_fabric_loaders(
@@ -341,7 +341,7 @@ class DownloadControllerMixin:
                         game_version,
                         client=client,
                         logger=lambda message, level="muted": self._post(
-                            "dl_log", message, level
+                            "log", message, level
                         ),
                     )
                 elif loader == "quilt":
@@ -350,7 +350,7 @@ class DownloadControllerMixin:
                         game_version,
                         client=client,
                         logger=lambda message, level="muted": self._post(
-                            "dl_log", message, level
+                            "log", message, level
                         ),
                     )
                 elif loader == "neoforge":
@@ -359,7 +359,7 @@ class DownloadControllerMixin:
                         game_version,
                         client=client,
                         logger=lambda message, level="muted": self._post(
-                            "dl_log", message, level
+                            "log", message, level
                         ),
                     )
                 else:
@@ -367,7 +367,7 @@ class DownloadControllerMixin:
                         source,
                         client=client,
                         logger=lambda message, level="muted": self._post(
-                            "dl_log", message, level
+                            "log", message, level
                         ),
                     )
                     builds = forge_builds(catalog, game_version, "all")
@@ -396,7 +396,7 @@ class DownloadControllerMixin:
             return
         self._dl_clear_loader_builds()
         self.dl_loader_hint_var.set(f"获取加载器版本失败：{message}")
-        self._append_dl_log(message, "error")
+        self._append_log(message, "error")
 
     def _dl_populate_loader_versions(self) -> None:
         loader = self._dl_loader_key()
@@ -463,7 +463,7 @@ class DownloadControllerMixin:
             build.version_id if build is not None else remote.id
         )
         self._dl_set_busy(True, "正在检查文件完整性…")
-        self._append_dl_log(
+        self._append_log(
             f"检查完整性：{self._dl_expected_version_id}（"
             f"{'深度 SHA-1' if self.deep_verify_var.get() else '快速大小检查'}）",
             "info",
@@ -476,7 +476,7 @@ class DownloadControllerMixin:
                     strict_redirects=source.strict_redirects,
                     timeout=15.0,
                     retries=1,
-                    logger=lambda message: self._post("dl_log", message, "muted"),
+                    logger=lambda message: self._post("log", message, "muted"),
                 )
                 try:
                     if loader == "fabric" and build is not None:
@@ -490,7 +490,7 @@ class DownloadControllerMixin:
                             build,
                             client=client,
                             logger=lambda message, level="info": self._post(
-                                "dl_log", message, level
+                                "log", message, level
                             ),
                         )
                     elif loader == "vanilla":
@@ -503,7 +503,7 @@ class DownloadControllerMixin:
                             detail,
                             client=client,
                             logger=lambda message, level="info": self._post(
-                                "dl_log", message, level
+                                "log", message, level
                             ),
                         )
                     else:
@@ -519,7 +519,7 @@ class DownloadControllerMixin:
                     if not installed:
                         raise
                     self._post(
-                        "dl_log",
+                        "log",
                         f"远程元数据不可用，改用本地已安装文件检查：{remote_exc}",
                         "warning",
                     )
@@ -576,13 +576,13 @@ class DownloadControllerMixin:
         self._dl_pause = PauseToken()
         self._dl_set_busy(True, "正在准备下载…")
         self.dl_progress.set(0)
-        self._append_dl_log(
+        self._append_log(
             f"开始安装：Minecraft {remote.id} / {loader}"
             + (f" / {build.version}" if build is not None else ""),
             "info",
         )
-        self._append_dl_log(f"下载源：{source.name} · 目录：{root.root}", "muted")
-        self._append_dl_log(
+        self._append_log(f"下载源：{source.name} · 目录：{root.root}", "muted")
+        self._append_log(
             f"文件并发：{self._threads_value()} · 大文件分段：{self._segments_value()}"
             "（分段仅用于 ≥8 MB 且支持 Range 的文件）",
             "muted",
@@ -602,7 +602,7 @@ class DownloadControllerMixin:
                     timeout=20.0,
                     retries=1,
                     segments=segments,
-                    logger=lambda message: self._post("dl_log", message, "muted"),
+                    logger=lambda message: self._post("log", message, "muted"),
                 )
                 outcome = install_selected(
                     root,
@@ -614,7 +614,7 @@ class DownloadControllerMixin:
                     java_path=java_path,
                     client=client,
                     logger=lambda message, level="info": self._post(
-                        "dl_log", message, level
+                        "log", message, level
                     ),
                     progress=lambda progress: self._post("dl_progress", progress),
                     cancel=cancel,
@@ -644,10 +644,10 @@ class DownloadControllerMixin:
         self.dl_pause_button.configure(text="继续" if paused else "暂停")
         if paused:
             self.dl_status_var.set("已暂停；点击“继续”恢复下载")
-            self._append_dl_log("下载已暂停，未完成分片会保留。", "warning")
+            self._append_log("下载已暂停，未完成分片会保留。", "warning")
         else:
             self.dl_status_var.set("正在继续下载…")
-            self._append_dl_log("继续下载。", "info")
+            self._append_log("继续下载。", "info")
 
     def _dl_set_busy(self, busy: bool, text: str | None = None) -> None:
         self._dl_busy = busy
@@ -742,7 +742,7 @@ class DownloadControllerMixin:
             return
         self._dl_set_busy(False, "检查完成")
         self.dl_progress.set(1.0 if report.healthy else 0.0)
-        self._append_dl_log(
+        self._append_log(
             format_verify_report(report), "success" if report.healthy else "warning"
         )
         if report.healthy:
@@ -773,15 +773,15 @@ class DownloadControllerMixin:
         self._dl_set_busy(False, "安装完成")
         self.dl_progress.set(1.0)
         self.dl_status_label.configure(text_color=ACCENT)
-        self._append_dl_log(
+        self._append_log(
             format_verify_report(outcome.verify),
             "success" if outcome.healthy else "error",
         )
         if outcome.warnings:
             for warning in outcome.warnings:
-                self._append_dl_log(warning, "muted")
+                self._append_log(warning, "muted")
         version_id = outcome.plan.version_id
-        self._append_dl_log(
+        self._append_log(
             f"安装结束：{version_id}，下载 {outcome.downloaded_files} 个文件，"
             f"{human_size(outcome.downloaded_bytes)}；"
             f"跳过 {outcome.skipped_files} 个已完整文件。",
@@ -811,7 +811,7 @@ class DownloadControllerMixin:
             return
         self._dl_set_busy(False, "已取消")
         self.dl_status_label.configure(text_color=YELLOW)
-        self._append_dl_log(
+        self._append_log(
             "操作已取消；本次下载的文件和未完成分片已删除。", "warning"
         )
 
@@ -822,19 +822,6 @@ class DownloadControllerMixin:
             return
         self._dl_set_busy(False, "操作失败")
         self.dl_status_label.configure(text_color=RED)
-        self._append_dl_log(message, "error")
+        self._append_log(message, "error")
         self._show_error_dialog("下载 / 安装失败", message)
-
-    def _event_dl_log(self, message: str, level: str) -> None:
-        if self._closing:
-            return
-        tag = (
-            level
-            if level in ("info", "muted", "success", "warning", "error", "command", "game")
-            else "info"
-        )
-        self._append_dl_log(message, tag)
-
-    def _append_dl_log(self, message: str, tag: str = "info") -> None:
-        self._append_log(message, tag)
 

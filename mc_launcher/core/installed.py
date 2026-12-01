@@ -34,7 +34,7 @@ from .content import (
     write_content_sidecar,
 )
 from .net import DownloadError, human_size, sha1_file
-from .safety import is_within
+from .safety import is_link_like as _is_link_like, is_within
 
 MANAGED_CONTENT_TYPES: tuple[str, ...] = (
     "mod",
@@ -51,20 +51,6 @@ _ALLOWED_EXTENSIONS: dict[str, tuple[str, ...]] = {
 }
 MAX_HASH_LOOKUP_BYTES = 128 * 1024 * 1024
 MODRINTH_HASH_BATCH = 50
-
-
-def _is_link_like(path: Path) -> bool:
-    try:
-        if path.is_symlink():
-            return True
-        if hasattr(os.path, "isjunction") and os.path.isjunction(path):  # type: ignore[attr-defined]
-            return True
-        attrs = getattr(path.lstat(), "st_file_attributes", 0)
-        return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
 
 
 def _strip_disabled_suffix(filename: str) -> tuple[str, bool]:

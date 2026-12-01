@@ -51,7 +51,7 @@ from .safety import (
     safe_component,
     safe_relative_path,
 )
-from .storage import app_data_dir, cache_dir
+from .storage import app_data_dir, cache_dir, write_bytes_atomic as _write_atomic
 
 # The official "all platforms" Java runtime manifest used by the vanilla
 # launcher.  BMCLAPI mirrors this exact path (verified 2026-10-31).
@@ -409,13 +409,6 @@ def _load_cached_catalog(path: Path) -> tuple[bytes | None, float]:
     except (TypeError, ValueError):
         saved_at = 0.0
     return json.dumps(raw, ensure_ascii=False).encode("utf-8"), saved_at
-
-
-def _write_atomic(path: Path, payload: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(payload)
-    os.replace(temporary, path)
 
 
 def _free_space(path: Path) -> int | None:
