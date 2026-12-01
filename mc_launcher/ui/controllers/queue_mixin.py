@@ -90,11 +90,6 @@ class QueueControllerMixin:
         if hasattr(self, "queue_page"):
             self.queue_page.refresh()
 
-    def _open_queue_dialog(self) -> None:
-        if self._closing:
-            return
-        self.show_page("queue")
-
     def _announce_restored_queue(self) -> None:
         if self._closing:
             return
@@ -336,6 +331,19 @@ class QueueControllerMixin:
                 parent=self,
             )
             return
+        if loader in ("forge", "neoforge"):
+            loader_name = "Forge" if loader == "forge" else "NeoForge"
+            proceed = messagebox.askyesno(
+                f"{loader_name} 安装确认",
+                f"{loader_name} 安装需要运行官方 {loader_name} 安装器，"
+                "这会执行安装器内的官方代码。\n\n"
+                "启动器会先通过所选下载源预取依赖并校验安装器；"
+                "NeoForge 镜像可能没有官方 SHA-1，此时会做结构校验并在日志中提示。\n\n"
+                "是否继续？",
+                parent=self,
+            )
+            if not proceed:
+                return
         source = source_by_label(self.dl_source_var.get())
         java_text = self.java_var.get().strip()
         java_path = Path(java_text) if java_text else None

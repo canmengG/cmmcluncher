@@ -576,8 +576,6 @@ class ContentBrowserMixin:
             f"搜索完成：{len(result.projects)} 个结果" if result.projects else "没有找到匹配内容",
             MUTED,
         )
-        self.progress_bar.set(0)
-        self.progress_var.set("")
         self._set_busy(False)
         if result.projects:
             self._log(
@@ -913,8 +911,4 @@ class ContentBrowserMixin:
             except LauncherError:
                 enabled = False
         self.install_button.configure(state="normal" if enabled else "disabled")
-        if hasattr(self, "enqueue_button"):
-            self.enqueue_button.configure(state="normal" if enabled else "disabled")
-        if not enabled:
-            self.cancel_button.configure(state="disabled")
 

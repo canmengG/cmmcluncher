@@ -22,7 +22,6 @@ from ...core.loaders import (
     fetch_neoforge_builds,
     fetch_quilt_loaders,
     forge_builds,
-    install_selected,
     load_forge_catalog,
     select_loader_builds,
     selected_game_detail,
@@ -35,7 +34,6 @@ from ...core.manifest import (
     load_manifest,
 )
 from ...core.mirrors import (
-    loader_allowed_hosts,
     source_by_label,
     source_labels,
 )
@@ -43,12 +41,7 @@ from ...core.models import (
     GameRoot,
 )
 from ...core.net import (
-    CancelledError,
     HttpClient,
-    PauseToken,
-    format_eta,
-    format_speed,
-    human_size,
 )
 from ...core.paths import (
     ensure_game_root,
@@ -458,7 +451,6 @@ class DownloadControllerMixin:
         source = source_by_label(self.dl_source_var.get())
         loader = self._dl_loader_key()
         build = self._dl_selected_build()
-        self._dl_operation = "verify"
         self._dl_expected_version_id = (
             build.version_id if build is not None else remote.id
         )
@@ -537,118 +529,6 @@ class DownloadControllerMixin:
 
         threading.Thread(target=worker, daemon=True, name="verify-worker").start()
 
-    def _dl_install(self) -> None:
-        if self._dl_busy:
-            return
-        remote = self._dl_selected_remote()
-        root = self._dl_set_root()
-        if remote is None or root is None:
-            messagebox.showwarning("还没有选择版本", "请先选择要安装的游戏版本。", parent=self)
-            return
-        loader = self._dl_loader_key()
-        build = self._dl_selected_build()
-        if loader != "vanilla" and build is None:
-            messagebox.showwarning(
-                "还没有选择加载器版本",
-                "请选择 Fabric/Forge 版本，或等待版本列表加载完成。",
-                parent=self,
-            )
-            return
-        if loader in ("forge", "neoforge"):
-            loader_name = "Forge" if loader == "forge" else "NeoForge"
-            proceed = messagebox.askyesno(
-                f"{loader_name} 安装确认",
-                f"{loader_name} 安装需要运行官方 {loader_name} 安装器，"
-                "这会执行安装器内的官方代码。\n\n"
-                "启动器会先通过所选下载源预取依赖并校验安装器；"
-                "NeoForge 镜像可能没有官方 SHA-1，此时会做结构校验并在日志中提示。\n\n"
-                "是否继续？",
-                parent=self,
-            )
-            if not proceed:
-                return
-        source = source_by_label(self.dl_source_var.get())
-        self._dl_operation = "install"
-        self._dl_expected_version_id = (
-            build.version_id if build is not None else remote.id
-        )
-        self._dl_cancel = threading.Event()
-        self._dl_pause = PauseToken()
-        self._dl_set_busy(True, "正在准备下载…")
-        self.dl_progress.set(0)
-        self._append_log(
-            f"开始安装：Minecraft {remote.id} / {loader}"
-            + (f" / {build.version}" if build is not None else ""),
-            "info",
-        )
-        self._append_log(f"下载源：{source.name} · 目录：{root.root}", "muted")
-        self._append_log(
-            f"文件并发：{self._threads_value()} · 大文件分段：{self._segments_value()}"
-            "（分段仅用于 ≥8 MB 且支持 Range 的文件）",
-            "muted",
-        )
-        java_text = self.java_var.get().strip()
-        java_path = Path(java_text) if java_text else None
-        cancel = self._dl_cancel
-        pause = self._dl_pause
-        threads = self._threads_value()
-        segments = self._segments_value()
-
-        def worker() -> None:
-            try:
-                client = HttpClient(
-                    loader_allowed_hosts(source),
-                    strict_redirects=False,
-                    timeout=20.0,
-                    retries=1,
-                    segments=segments,
-                    logger=lambda message: self._post("log", message, "muted"),
-                )
-                outcome = install_selected(
-                    root,
-                    source,
-                    remote.id,
-                    loader=loader,
-                    loader_version=build.version if build is not None else None,
-                    loader_channel=self._dl_channel_key(),
-                    java_path=java_path,
-                    client=client,
-                    logger=lambda message, level="info": self._post(
-                        "log", message, level
-                    ),
-                    progress=lambda progress: self._post("dl_progress", progress),
-                    cancel=cancel,
-                    pause=pause,
-                    deep=bool(self.deep_verify_var.get()),
-                    workers=threads,
-                )
-                self._post("dl_installed", outcome)
-            except CancelledError:
-                self._post("dl_cancelled")
-            except Exception as exc:  # noqa: BLE001
-                self._post("dl_error", 0, str(exc))
-
-        threading.Thread(target=worker, daemon=True, name="install-worker").start()
-
-    def _dl_cancel_operation(self) -> None:
-        if self._dl_cancel is not None:
-            self._dl_cancel.set()
-            self.dl_status_var.set("正在取消…")
-            self.dl_cancel_button.configure(state="disabled")
-            self.dl_pause_button.configure(state="disabled")
-
-    def _dl_toggle_pause(self) -> None:
-        if self._dl_pause is None:
-            return
-        paused = self._dl_pause.toggle()
-        self.dl_pause_button.configure(text="继续" if paused else "暂停")
-        if paused:
-            self.dl_status_var.set("已暂停；点击“继续”恢复下载")
-            self._append_log("下载已暂停，未完成分片会保留。", "warning")
-        else:
-            self.dl_status_var.set("正在继续下载…")
-            self._append_log("继续下载。", "info")
-
     def _dl_set_busy(self, busy: bool, text: str | None = None) -> None:
         self._dl_busy = busy
         state = "disabled" if busy else "normal"
@@ -657,7 +537,6 @@ class DownloadControllerMixin:
             self.dl_refresh_button,
             self.dl_verify_button,
             self.dl_install_button,
-            self.enqueue_button,
             self.cache_button,
             self.threads_spin,
             self.segments_spin,
@@ -670,17 +549,7 @@ class DownloadControllerMixin:
         if busy:
             self.dl_channel_combo.configure(state="disabled")
             self.dl_loader_version_combo.configure(state="disabled")
-            self.dl_cancel_button.configure(
-                state="normal" if self._dl_operation == "install" else "disabled"
-            )
-            self.dl_pause_button.configure(
-                state="normal" if self._dl_operation == "install" else "disabled"
-            )
         else:
-            self._dl_cancel = None
-            self._dl_pause = None
-            self.dl_cancel_button.configure(state="disabled")
-            self.dl_pause_button.configure(state="disabled", text="暂停")
             self._dl_on_loader_change_safe()
         if text:
             self.dl_status_var.set(text)
@@ -704,33 +573,15 @@ class DownloadControllerMixin:
         if self._closing:
             return
         current = progress.current or progress.label
+        if progress.total_files:
+            self.dl_progress.set(
+                max(0.0, min(1.0, progress.done_files / progress.total_files))
+            )
         if progress.phase.startswith("verify"):
             self.dl_status_var.set(
                 f"检查文件 {progress.done_files}/{progress.total_files} · "
                 f"{current[:60]}"
             )
-        elif progress.phase == "download":
-            speed_txt = format_speed(progress.speed_bps)
-            if speed_txt == "—":
-                speed_txt = progress.label or "0 B/s"
-            eta_txt = format_eta(progress.eta_seconds)
-            eta_part = f" · 剩 {eta_txt}" if eta_txt != "—" else ""
-            if progress.total_bytes:
-                percent = min(
-                    100.0, progress.done_bytes * 100.0 / progress.total_bytes
-                )
-                self.dl_progress.set(
-                    max(0.0, min(1.0, progress.done_bytes / progress.total_bytes))
-                )
-                self.dl_status_var.set(
-                    f"下载 {percent:.1f}% · {progress.done_files}/{progress.total_files} · "
-                    f"{speed_txt}{eta_part} · {current[:48]}"
-                )
-            else:
-                self.dl_status_var.set(
-                    f"下载 {progress.done_files}/{progress.total_files} · "
-                    f"{speed_txt} · {current[:48]}"
-                )
         else:
             self.dl_status_var.set(
                 f"{progress.phase} {progress.done_files}/{progress.total_files} · "
@@ -766,54 +617,6 @@ class DownloadControllerMixin:
                 "点击“下载 / 补全”可自动修复。",
                 parent=self,
             )
-
-    def _event_dl_installed(self, outcome) -> None:
-        if self._closing:
-            return
-        self._dl_set_busy(False, "安装完成")
-        self.dl_progress.set(1.0)
-        self.dl_status_label.configure(text_color=ACCENT)
-        self._append_log(
-            format_verify_report(outcome.verify),
-            "success" if outcome.healthy else "error",
-        )
-        if outcome.warnings:
-            for warning in outcome.warnings:
-                self._append_log(warning, "muted")
-        version_id = outcome.plan.version_id
-        self._append_log(
-            f"安装结束：{version_id}，下载 {outcome.downloaded_files} 个文件，"
-            f"{human_size(outcome.downloaded_bytes)}；"
-            f"跳过 {outcome.skipped_files} 个已完整文件。",
-            "success" if outcome.healthy else "warning",
-        )
-        if outcome.healthy:
-            messagebox.showinfo(
-                "安装完成",
-                f"版本 {version_id} 已安装并通过校验。\n\n"
-                f"下载 {outcome.downloaded_files} 个文件，"
-                f"{human_size(outcome.downloaded_bytes)}。",
-                parent=self,
-            )
-            self._preferred_version = version_id
-            self._load_game_dir(str(self.root_info.root))
-            self._dl_refresh_tree()
-        else:
-            messagebox.showwarning(
-                "安装后仍有异常",
-                f"版本 {version_id} 安装后仍有文件未通过校验。\n"
-                "请查看运行日志，必要时重试。",
-                parent=self,
-            )
-
-    def _event_dl_cancelled(self) -> None:
-        if self._closing:
-            return
-        self._dl_set_busy(False, "已取消")
-        self.dl_status_label.configure(text_color=YELLOW)
-        self._append_log(
-            "操作已取消；本次下载的文件和未完成分片已删除。", "warning"
-        )
 
     def _event_dl_error(self, generation: int, message: str) -> None:
         if self._closing:

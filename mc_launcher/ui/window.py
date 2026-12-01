@@ -47,9 +47,6 @@ from ..core.msauth import (
     load_saved_account,
     save_account,
 )
-from ..core.net import (
-    PauseToken,
-)
 from ..core.profiles import (
     VersionProfile,
 )
@@ -195,14 +192,10 @@ class LauncherApp(
         # Downloader state
         self._remote_manifest: Manifest | None = None
         self._remote_versions: list[RemoteVersion] = []
-        self._fabric_games: dict[str, bool] = {}
         self._forge_catalog: ForgeCatalog | None = None
         self._loader_builds: list[LoaderBuild] = []
         self._dl_generation = 0
         self._dl_busy = False
-        self._dl_cancel: threading.Event | None = None
-        self._dl_pause: PauseToken | None = None
-        self._dl_operation = ""
         self._dl_expected_version_id = ""
         self._version_dialog: VersionManagerDialog | None = None
         self._profile_dialog: VersionProfileDialog | None = None
@@ -1157,20 +1150,11 @@ class LauncherApp(
                 return
         elif self._dl_busy:
             if not messagebox.askyesno(
-                "下载 / 安装正在进行",
-                "下载或安装仍在进行。退出会中断操作，确定退出吗？",
+                "完整性检查正在进行",
+                "文件完整性检查仍在进行，确定退出吗？",
                 parent=self,
             ):
                 return
-            if self._dl_cancel is not None:
-                self._dl_cancel.set()
-            deadline = time.monotonic() + 5.0
-            while self._dl_busy and time.monotonic() < deadline:
-                try:
-                    self.update()
-                except tk.TclError:
-                    break
-                time.sleep(0.1)
         elif any(
             item.state in ("queued", "running", "cancelling")
             for item in self.task_queue.snapshots()

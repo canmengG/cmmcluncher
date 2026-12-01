@@ -253,14 +253,6 @@ class DownloadPage(ctk.CTkFrame):
             perf_row, "缓存清理…", owner._open_cache_dialog, font_family=self._font, width=92
         )
         owner.cache_button.pack(side="right")
-        owner.queue_button = make_button(
-            perf_row, "下载队列…", owner._open_queue_dialog, font_family=self._font, width=96
-        )
-        owner.queue_button.pack(side="right", padx=(0, 8))
-        owner.enqueue_button = make_button(
-            perf_row, "加入队列", owner._dl_enqueue_install, font_family=self._font, width=88
-        )
-        owner.enqueue_button.pack(side="right", padx=(0, 8))
         make_label(
             perf_row,
             "≥8 MB 启用分段（0/1 关闭）",
@@ -285,32 +277,22 @@ class DownloadPage(ctk.CTkFrame):
             anchor="w",
         )
         owner.dl_status_label.grid(row=0, column=0, sticky="ew")
-        owner.dl_pause_button = make_button(
-            actions, "暂停", owner._dl_toggle_pause, font_family=self._font, width=74
-        )
-        owner.dl_pause_button.grid(row=0, column=1, sticky="e", padx=(8, 0))
-        owner.dl_pause_button.configure(state="disabled")
-        owner.dl_cancel_button = make_button(
-            actions, "取消", owner._dl_cancel_operation, font_family=self._font, width=74
-        )
-        owner.dl_cancel_button.grid(row=0, column=2, sticky="e", padx=(8, 0))
-        owner.dl_cancel_button.configure(state="disabled")
         owner.dl_verify_button = make_button(
             actions, "检查完整性", owner._dl_verify, font_family=self._font, width=102
         )
-        owner.dl_verify_button.grid(row=0, column=3, sticky="e", padx=(8, 0))
+        owner.dl_verify_button.grid(row=0, column=1, sticky="e", padx=(8, 0))
         owner.dl_install_button = make_button(
             actions,
             "下载 / 补全",
-            owner._dl_install,
+            owner._dl_enqueue_install,
             primary=True,
             font_family=self._font,
             width=120,
         )
-        owner.dl_install_button.grid(row=0, column=4, sticky="e", padx=(8, 0))
+        owner.dl_install_button.grid(row=0, column=2, sticky="e", padx=(8, 0))
 
         owner.dl_progress = make_progressbar(actions, height=8)
-        owner.dl_progress.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(10, 0))
+        owner.dl_progress.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(10, 0))
 
     def refresh_theme(self) -> None:
         self.owner.dl_tree.tag_configure("installed", foreground=resolve_color(ACCENT))

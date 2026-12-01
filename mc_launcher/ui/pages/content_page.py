@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import queue
-import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
@@ -15,10 +14,6 @@ from ...core.content import (
     ContentProject,
     ContentVersion,
     SORT_OPTIONS,
-)
-from ...core.net import (
-    PauseToken,
-    SpeedTracker,
 )
 from ..icon_loader import AsyncIconLoader
 from ..theme import (
@@ -39,7 +34,6 @@ from ..theme import (
     make_combo,
     make_entry,
     make_label,
-    make_progressbar,
     make_treeview,
     resolve_color,
 )
@@ -77,15 +71,10 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         self._closed = False
         self._queue: queue.Queue[tuple[str, tuple]] = queue.Queue()
         self._busy = False
-        self._installing = False
         self._search_gen = 0
         self._version_gen = 0
-        self._install_gen = 0
         self._inspect_gen = 0
         self._search_after: str | None = None
-        self._install_cancel: threading.Event | None = None
-        self._install_pause: PauseToken | None = None
-        self._install_speed: SpeedTracker | None = None
         self._projects: list[ContentProject] = []
         self._project_map: dict[str, ContentProject] = {}
         self._versions: list[ContentVersion] = []
@@ -140,7 +129,6 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         )
         self.meta_var = tk.StringVar(value="")
         self.deps_var = tk.StringVar(value="")
-        self.progress_var = tk.StringVar(value="")
         self.version_var = tk.StringVar()
         preferred = ""
         if self.app.selected_version is not None:
@@ -534,45 +522,16 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
             anchor="w",
         )
         self.status_label.grid(row=0, column=0, sticky="ew")
-        self.pause_button = make_button(
-            actions, "暂停", self._toggle_pause, font_family=self.font, width=74
-        )
-        self.pause_button.grid(row=0, column=1, padx=(8, 0))
-        self.pause_button.configure(state="disabled")
-        self.cancel_button = make_button(
-            actions, "取消", self._cancel_install, font_family=self.font, width=74
-        )
-        self.cancel_button.grid(row=0, column=2, padx=(8, 0))
-        self.cancel_button.configure(state="disabled")
-        self.enqueue_button = make_button(
-            actions, "加入队列", self._enqueue_selected, font_family=self.font, width=92
-        )
-        self.enqueue_button.grid(row=0, column=3, padx=(8, 0))
-        self.enqueue_button.configure(state="disabled")
         self.install_button = make_button(
             actions,
             "下载并安装",
-            self._install,
+            self._enqueue_selected,
             primary=True,
             font_family=self.font,
             width=116,
         )
-        self.install_button.grid(row=0, column=4, padx=(8, 0))
+        self.install_button.grid(row=0, column=1, padx=(8, 0))
         self.install_button.configure(state="disabled")
-
-        self.progress_bar = make_progressbar(actions, height=8)
-        self.progress_bar.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(8, 0))
-        self.progress_label = make_label(
-            actions,
-            textvariable=self.progress_var,
-            font_family=self.font,
-            size=11,
-            text_color=MUTED,
-            anchor="e",
-        )
-        self.progress_label.grid(row=1, column=4, sticky="e", padx=(8, 0), pady=(8, 0))
-        self.progress_bar.grid_remove()
-        self.progress_label.grid_remove()
 
     def refresh_theme(self) -> None:
         self.tree.tag_configure("installed", foreground=resolve_color(ACCENT))
@@ -651,9 +610,6 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         self.source_combo.configure(state="disabled" if busy else "readonly")
         if hasattr(self, "archive_button"):
             self.archive_button.configure(state="disabled" if busy else "normal")
-        self.cancel_button.configure(
-            state="normal" if busy and self._installing else "disabled"
-        )
         if status:
             self._status_label_update(status, BLUE if busy else MUTED)
         self._update_install_state()
@@ -667,8 +623,6 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         self._detail_icon_image = None
         if hasattr(self, "installed_panel"):
             self.installed_panel.shutdown()
-        if self._install_cancel is not None:
-            self._install_cancel.set()
         if self._search_after is not None:
             try:
                 self.after_cancel(self._search_after)
