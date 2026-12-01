@@ -40,7 +40,6 @@ from .manifest import (
 from .mirrors import DownloadSource, loader_allowed_hosts
 from .net import (
     CancelledError,
-    DownloadError,
     DownloadSpec,
     HttpClient,
     PauseToken,
@@ -58,10 +57,8 @@ from .install import (
     build_vanilla_plan,
     install_plan,
     sort_planned_files,
-    verify_plan,
 )
 from .models import GameRoot
-from .paths import normalize_game_root
 from .safety import normalise_sha1, safe_component, safe_relative_path
 from .storage import ensure_dir, installer_cache_dir
 
@@ -1590,7 +1587,6 @@ def install_selected(
     workers: int = 6,
 ) -> InstallOutcome:
     """Install vanilla, Fabric, Forge, NeoForge or Quilt for one version."""
-    log = logger or (lambda _message, _level="info": None)
     http = client or _client(source, logger)
     manifest = load_manifest(
         source,

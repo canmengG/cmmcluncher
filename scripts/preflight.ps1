@@ -1,12 +1,26 @@
 [CmdletBinding()]
 param(
     [switch]$Release,
-    [int]$MaxProcessLines = 250
+    [switch]$SkipDocShaCheck,
+    [int]$MaxProcessLines = 250,
+    [string]$Python = ""
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+
+$PythonExe = $Python
+if (-not $PythonExe) {
+    if (Get-Command "py" -ErrorAction SilentlyContinue) {
+        $PythonExe = "py"
+    } elseif (Get-Command "python" -ErrorAction SilentlyContinue) {
+        $PythonExe = "python"
+    }
+}
+if (-not $PythonExe -or -not (Get-Command $PythonExe -ErrorAction SilentlyContinue)) {
+    throw "Cannot locate Python executable (tried '$Python', 'py', 'python')."
+}
 
 function Read-Utf8Text([string]$Path) {
     return [System.IO.File]::ReadAllText((Resolve-Path $Path).Path, [System.Text.UTF8Encoding]::new($false))
@@ -21,7 +35,7 @@ function Fail-Check([string]$Message) {
 Write-Host "== Preflight Check ==" -ForegroundColor Cyan
 
 # 1. Read APP_VERSION
-$Version = (py -c "from mc_launcher import APP_VERSION; print(APP_VERSION)").Trim()
+$Version = (& $PythonExe -c "from mc_launcher import APP_VERSION; print(APP_VERSION)").Trim()
 if ($LASTEXITCODE -ne 0 -or -not $Version) {
     throw "Cannot read APP_VERSION from mc_launcher/__init__.py"
 }
@@ -112,7 +126,7 @@ if ($Release) {
     if (-not (Test-Path $zipPath)) {
         Fail-Check "Release zip missing: $zipPath"
     } else {
-        $zipInfo = py -c "
+        $zipInfo = & $PythonExe -c "
 import hashlib, sys, zipfile
 from pathlib import Path
 zp = Path(sys.argv[1])
@@ -136,10 +150,12 @@ print(f'{len(data)}|{len(names)}|{sha}|{int(zip_readme == repo_readme)}')
             if (-not $readmeMatch) {
                 Fail-Check "README.md inside $zipPath does not match repository README.md (re-run build.ps1)"
             }
-            foreach ($doc in @("process.md", "AGENTS.md")) {
-                $docPath = Join-Path $Root $doc
-                if ((Test-Path $docPath) -and -not (Read-Utf8Text $docPath).Contains($zipSha)) {
-                    Fail-Check "$doc does not contain release SHA-256 ($zipSha)"
+            if (-not $SkipDocShaCheck) {
+                foreach ($doc in @("process.md", "AGENTS.md")) {
+                    $docPath = Join-Path $Root $doc
+                    if ((Test-Path $docPath) -and -not (Read-Utf8Text $docPath).Contains($zipSha)) {
+                        Fail-Check "$doc does not contain release SHA-256 ($zipSha)"
+                    }
                 }
             }
         }

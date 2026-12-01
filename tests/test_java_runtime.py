@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import tempfile
 import threading
@@ -17,7 +16,6 @@ from mc_launcher.core.java_runtime import (
     COMPONENT_FOR_MAJOR,
     MARKER_NAME,
     ComponentManifest,
-    JavaRuntimeCatalog,
     JavaRuntimeComponent,
     RuntimeFile,
     _parse_catalog,
@@ -261,7 +259,7 @@ class JavaRuntimeTests(unittest.TestCase):
             }
         ).encode()
         client = FakeClient({"__catalog__": raw})
-        from mc_launcher.core.java_runtime import JAVA_RUNTIME_MANIFEST_URL, fetch_catalog
+        from mc_launcher.core.java_runtime import fetch_catalog
 
         # Override the constant so the fake client can serve the URL.
         with mock.patch(

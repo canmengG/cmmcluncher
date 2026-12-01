@@ -18,5 +18,16 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+Write-Host "== Ruff lint ==" -ForegroundColor Cyan
+py -m ruff --version *> $null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "ruff is not installed. Run: py -m pip install -r requirements-dev.txt" -ForegroundColor Red
+    exit 1
+}
+py -m ruff check mc_launcher tests
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
 & (Join-Path $PSScriptRoot "scripts\preflight.ps1")
 exit $LASTEXITCODE

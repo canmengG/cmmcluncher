@@ -6,7 +6,6 @@ import hashlib
 import io
 import json
 import shutil
-import sys
 import tempfile
 import threading
 import time
@@ -16,7 +15,7 @@ import urllib.error
 import zipfile
 from pathlib import Path
 
-from mc_launcher.core.errors import LauncherError, VersionError
+from mc_launcher.core.errors import VersionError
 from mc_launcher.core.install import (
     AssetIndexPlan,
     InstallPlan,
@@ -41,19 +40,16 @@ from mc_launcher.core.manifest import (
     RemoteVersion,
     VersionDetail,
     _parse_manifest_payload,
-    fetch_bytes,
     fetch_version_detail,
     filter_versions,
 )
 from mc_launcher.core.mirrors import get_source
-from mc_launcher.core.models import GameRoot
 from mc_launcher.core.net import (
     CancelledError,
     DownloadError,
     DownloadSpec,
     HttpClient,
     PauseToken,
-    sha1_file,
     validate_url,
 )
 from mc_launcher.core.paths import ensure_game_root, normalize_game_root

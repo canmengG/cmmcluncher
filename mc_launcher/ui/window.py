@@ -66,7 +66,6 @@ from ..core.mirrors import (
 from ..core.models import (
     GameRoot,
     JavaRuntime,
-    LaunchOptions,
     LaunchPlan,
     MicrosoftAccount,
     VersionSummary,
@@ -130,7 +129,6 @@ from .dialogs import (
 from .pages import ContentPage, DownloadPage, LaunchPage, QueuePage
 from .theme import (
     ACCENT,
-    ACCENT_HOVER,
     ACCENT_SOFT,
     ACCENT_TEXT,
     APPEARANCE_LABELS,
@@ -2780,11 +2778,6 @@ class LauncherApp(ctk.CTk):
 
         active_profile = (
             self._version_profile if self._version_profile.enabled else VersionProfile()
-        )
-        memory = (
-            active_profile.memory_mb
-            if active_profile.memory_mb is not None
-            else default_memory
         )
         java_text = active_profile.java_path.strip() or self.java_var.get().strip()
         if not java_text:

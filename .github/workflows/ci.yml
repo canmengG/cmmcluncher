@@ -26,12 +26,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install GUI dependencies
-        run: python -m pip install -r requirements.txt
+      - name: Install GUI and lint dependencies
+        run: python -m pip install -r requirements.txt ruff==0.12.0
       - name: Unit tests
         run: python -m unittest discover -v
       - name: Byte-compile
         run: python -m compileall -q mc_launcher tests
+      - name: Ruff lint
+        run: python -m ruff check mc_launcher tests
+      - name: Preflight check
+        if: matrix.python-version == '3.13'
+        shell: pwsh
+        run: .\scripts\preflight.ps1 -Python python
 
   package:
     name: PyInstaller package
@@ -47,7 +53,7 @@ jobs:
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Build onedir
         shell: pwsh
-        run: .\build.ps1 -NoZip
+        run: .\build.ps1 -NoZip -Python python
       - uses: actions/upload-artifact@v4
         with:
           name: MinecraftLauncher-win64

@@ -222,7 +222,10 @@ class LauncherUiSmokeTests(unittest.TestCase):
             tmp = Path(raw_tmp)
             mc_root = self._create_temp_minecraft(tmp)
             summary = list_versions(ensure_game_root(mc_root))[0]
-            with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
+            with (
+                self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}),
+                mock.patch.object(JavaRuntimeDialog, "_load_catalog", return_value=None),
+            ):
                 app = LauncherApp()
                 try:
                     app.withdraw()
@@ -339,7 +342,10 @@ class LauncherUiSmokeTests(unittest.TestCase):
             mc_root = self._create_temp_minecraft(tmp)
             icon_file = tmp / "sample_icon.png"
             Image.new("RGBA", (16, 16), (46, 160, 67, 255)).save(icon_file)
-            with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
+            with (
+                self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}),
+                mock.patch.object(JavaRuntimeDialog, "_load_catalog", return_value=None),
+            ):
                 app = LauncherApp()
                 try:
                     app.withdraw()
@@ -384,8 +390,11 @@ class LauncherUiSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw_tmp:
             tmp = Path(raw_tmp)
             mc_root = self._create_temp_minecraft(tmp)
-            with self._run_with_isolated_env(
-                tmp, {"game_dir": str(mc_root), "appearance_mode": "dark"}
+            with (
+                self._run_with_isolated_env(
+                    tmp, {"game_dir": str(mc_root), "appearance_mode": "dark"}
+                ),
+                mock.patch.object(JavaRuntimeDialog, "_load_catalog", return_value=None),
             ):
                 app = LauncherApp()
                 dialogs = []

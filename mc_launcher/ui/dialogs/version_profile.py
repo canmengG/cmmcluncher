@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import tkinter as tk
-from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
@@ -21,10 +20,8 @@ from ...core.profiles import (
     validate_server_address,
 )
 from ..theme import (
-    ACCENT,
     BG,
     BORDER,
-    CARD,
     INPUT,
     MUTED,
     RADIUS_CONTROL,

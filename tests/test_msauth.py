@@ -12,7 +12,6 @@ import time
 import unittest
 import urllib.error
 from pathlib import Path
-from unittest import mock
 
 from mc_launcher.core import secure_store, settings
 from mc_launcher.core.launch import build_launch_plan
@@ -22,11 +21,8 @@ from mc_launcher.core.msauth import (
     AuthError,
     DeviceCode,
     HttpAuthTransport,
-    authorize_xsts,
     ensure_account_fresh,
-    fetch_profile,
     login_device_code,
-    login_with_xbox,
     poll_device_code,
     refresh_account,
     request_device_code,

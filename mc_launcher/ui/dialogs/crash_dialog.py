@@ -29,7 +29,6 @@ from ..theme import (
     RED,
     SELECT_BG,
     TEXT,
-    YELLOW,
     apply_window_icon,
     center_toplevel,
     configure_textbox_tags,

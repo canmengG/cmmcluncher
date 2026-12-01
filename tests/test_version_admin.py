@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mc_launcher.core.errors import LauncherError, VersionError
+from mc_launcher.core.errors import VersionError
 from mc_launcher.core.paths import ensure_game_root
 from mc_launcher.core.version_admin import (
     format_version_table,

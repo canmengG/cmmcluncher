@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import APP_NAME, APP_VERSION
+from . import APP_VERSION
 from .core.cache import (
     CATEGORY_CHOICES,
     clean_cache,
@@ -73,8 +73,8 @@ from .core.java_runtime import (
 )
 from .core.launch import build_launch_plan, cleanup_plan
 from .core.manifest import KIND_LABELS, filter_versions, load_manifest
-from .core.mirrors import SOURCES, get_source, loader_allowed_hosts, source_by_label
-from .core.models import LaunchOptions, MicrosoftAccount, VersionSummary
+from .core.mirrors import SOURCES, get_source, loader_allowed_hosts
+from .core.models import MicrosoftAccount, VersionSummary
 from .core.modpack import (
     build_instance_plan,
     download_and_install_launchable_modpack,
@@ -1207,7 +1207,7 @@ def _install_modpack_archive(args: argparse.Namespace) -> int:
         return 2
     try:
         index = read_mrpack(archive)
-        dependencies = resolve_modpack_dependencies(index)
+        resolve_modpack_dependencies(index)
         game_root = game_root_path(args.game_dir)
         plan = build_instance_plan(
             index,

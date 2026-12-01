@@ -14,7 +14,7 @@ from .errors import LauncherError, VersionError
 from .mirrors import DownloadSource
 from .net import HttpClient
 from .safety import normalise_sha1, safe_component
-from .storage import cache_dir, ensure_dir
+from .storage import cache_dir
 
 MANIFEST_TTL_SECONDS = 600
 MAX_MANIFEST_VERSIONS = 5000

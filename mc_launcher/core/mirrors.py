@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import urllib.parse
 from dataclasses import dataclass
-from typing import Iterable
 
 from .net import LOADER_HOSTS, MIRROR_HOSTS, OFFICIAL_HOSTS, PROVIDER_HOSTS
 

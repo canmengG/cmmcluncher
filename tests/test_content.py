@@ -15,7 +15,6 @@ from mc_launcher.core.content import (
     CONTENT_TYPES,
     ContentError,
     ContentFile,
-    ContentGameVersion,
     ContentProject,
     ContentSearchResult,
     ContentVersion,

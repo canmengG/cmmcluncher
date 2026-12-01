@@ -35,7 +35,7 @@ class DiagnosticsCoreTests(unittest.TestCase):
             [
                 "Minecraft 1.20.1 on Java 17.0.9.1",
                 f"--username TestPlayer99 --uuid {sample_guid} --accessToken super_secret_tok_999 --clientId=my_client_secret --xuid 987654321",
-                f"--quickPlayMultiplayer play.private.example.com:25565",
+                "--quickPlayMultiplayer play.private.example.com:25565",
                 f"Authorization: Bearer {fake_jwt}",
                 f'{{"curseforge_api_key": "$2a$10$abcdefSecretKey", "ms_client_id": "{sample_guid}", "zero": "{ZERO_UUID}"}}',
                 r"Path: C:\Users\AliceWin\AppData\Roaming\.minecraft\logs\latest.log and D:/Users/AliceWin/test",

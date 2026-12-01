@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -22,7 +21,6 @@ from mc_launcher.core.profiles import (
     delete_version_profile,
     load_version_profile,
     parse_jvm_args,
-    profile_path,
     resolve_profile_launch_options,
     save_version_profile,
     supports_quick_play,

@@ -711,14 +711,12 @@ class HttpClient:
                 self._remove_segments(part)
                 _unlink_quietly(part)
                 self._logger(f"分段下载失败，改用单线程重试：{exc}")
-        resumed = 0
         if part.exists():
             try:
                 part_size = part.stat().st_size
                 if spec.size is not None and part_size > spec.size:
                     part.unlink()
                 elif part_size:
-                    resumed = part_size
                     self._logger(
                         f"继续下载未完成的文件：{spec.label or dest.name}"
                         f"（已有 {human_size(part_size)}）"

@@ -22,7 +22,6 @@ from .profiles import (
     validate_server_address,
 )
 from .version import (
-    AssetInfo,
     base_game_version,
     find_client_jar,
     find_log_config,

@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Build and Draft Release
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Read APP_VERSION and validate tag
+        shell: pwsh
+        run: |
+          $version = (python -c "from mc_launcher import APP_VERSION; print(APP_VERSION)").Trim()
+          if (-not $version) {
+            throw "Cannot read APP_VERSION from mc_launcher/__init__.py"
+          }
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $expectedTag = "v$version"
+            if ("${{ github.ref_name }}" -ne $expectedTag) {
+              throw "Tag '${{ github.ref_name }}' does not match APP_VERSION '$expectedTag'."
+            }
+          }
+          Write-Host "Release version validated: $version"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run unit tests, compileall, ruff, and preflight
+        shell: pwsh
+        run: |
+          python -m unittest discover -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m compileall -q mc_launcher tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m ruff check mc_launcher tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\scripts\preflight.ps1 -Python python
+
+      - name: Build onedir and release zip
+        shell: pwsh
+        run: .\build.ps1 -Python python
+
+      - name: Generate SHA256SUMS.txt and run release smoke gate
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          $zipName = "MinecraftLauncher-$ver-win64.zip"
+          $zipPath = Join-Path "release" $zipName
+          if (-not (Test-Path $zipPath)) {
+            throw "Release zip missing: $zipPath"
+          }
+          $sha = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToUpperInvariant()
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ZIP_SHA256=$sha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $sumsPath = Join-Path "release" "SHA256SUMS.txt"
+          Set-Content -LiteralPath $sumsPath -Value "$sha  $zipName" -Encoding ascii
+          .\scripts\preflight.ps1 -Release -SkipDocShaCheck -Python python
+
+      - name: Upload workflow artifacts (manual dispatch)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinecraftLauncher-${{ env.APP_VERSION }}-release
+          path: |
+            release/MinecraftLauncher-${{ env.APP_VERSION }}-win64.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Create Draft GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          $zipPath = "release/$($env:ZIP_NAME)"
+          $sumsPath = "release/SHA256SUMS.txt"
+          $notes = @(
+            "## Minecraft Launcher $ver",
+            "",
+            "- Windows x64 portable package (PyInstaller onedir)",
+            "- SHA-256 (`$($env:ZIP_NAME)`): ``$($env:ZIP_SHA256)``",
+            "",
+            "> 请核对压缩包、SHA-256 与发布说明后手动点击 Publish 公开。"
+          ) -join "`n"
+          gh release create "v$ver" $zipPath $sumsPath `
+            --draft `
+            --title "Minecraft Launcher v$ver" `
+            --notes $notes

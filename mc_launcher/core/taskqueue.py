@@ -44,7 +44,7 @@ from .content import (
     SOURCE_MODRINTH,
     build_content_plan,
 )
-from .errors import LauncherError, VersionError
+from .errors import VersionError
 from .mirrors import DEFAULT_SOURCE_ID, get_source
 from .modpack import ModpackInstancePlan
 from .net import CONTENT_HOSTS, CancelledError, PauseToken, SpeedTracker, validate_url

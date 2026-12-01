@@ -27,13 +27,8 @@ from ...core.version import base_game_version
 from ...core.version_admin import detect_loader
 from ..theme import (
     ACCENT,
-    ACCENT_HOVER,
     BLUE,
-    CARD,
-    CARD_HOVER,
-    INPUT,
     MUTED,
-    RADIUS_CONTROL,
     RED,
     TEXT,
     YELLOW,

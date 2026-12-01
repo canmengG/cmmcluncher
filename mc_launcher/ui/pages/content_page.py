@@ -57,7 +57,6 @@ from ..dialogs.cf_key import CurseForgeKeyDialog
 from ..icon_loader import AsyncIconLoader, _TYPE_LETTERS
 from ..theme import (
     ACCENT,
-    ACCENT_HOVER,
     ACCENT_SOFT,
     BLUE,
     BORDER,

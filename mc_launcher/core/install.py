@@ -17,7 +17,6 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import os
-import posixpath
 import shutil
 import threading
 import time
@@ -43,7 +42,6 @@ from .net import (
     sha1_file,
     validate_url,
 )
-from .paths import version_game_dir
 from .safety import (
     check_asset_hash,
     check_asset_name,

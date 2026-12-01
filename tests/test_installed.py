@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,7 +17,6 @@ from mc_launcher.core.content import (
     ContentFile,
     ContentProject,
     ContentVersion,
-    CurseForgeSource,
     ModrinthSource,
     build_content_plan,
     install_content,
