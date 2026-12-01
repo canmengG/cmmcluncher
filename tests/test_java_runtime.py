@@ -13,7 +13,6 @@ from unittest import mock
 
 from mc_launcher.core.errors import LauncherError, VersionError
 from mc_launcher.core.java_runtime import (
-    COMPONENT_FOR_MAJOR,
     MARKER_NAME,
     ComponentManifest,
     JavaRuntimeComponent,
@@ -205,7 +204,6 @@ class JavaRuntimeTests(unittest.TestCase):
         self.assertEqual(gamma.version, "17.0.15")
         self.assertEqual(gamma.java_major, 17)
         self.assertIsNone(catalog.find("minecraft-java-exe"))
-        self.assertEqual(COMPONENT_FOR_MAJOR[17], "java-runtime-gamma")
 
     def test_catalog_snapshot_is_marked_experimental(self) -> None:
         payload = json.dumps(

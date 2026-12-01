@@ -68,7 +68,6 @@ _MAX_FORGE_METADATA_BYTES = 16 * 1024 * 1024
 _FORGE_CACHE_TTL = 600.0
 _FORGE_CACHE: dict[str, tuple[float, "ForgeCatalog"]] = {}
 _FORGE_CACHE_LOCK = threading.Lock()
-_FABRIC_GAME_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _FABRIC_LOADER_CACHE: dict[tuple[str, str], tuple[float, list["LoaderBuild"]]] = {}
 _QUILT_LOADER_CACHE: dict[tuple[str, str], tuple[float, list["LoaderBuild"]]] = {}
 _NEOFORGE_CACHE: dict[tuple[str, str], tuple[float, list["LoaderBuild"]]] = {}
@@ -167,48 +166,6 @@ def _fabric_urls(source: DownloadSource, path: str) -> tuple[str, ...]:
         if url not in result:
             result.append(url)
     return tuple(result)
-
-
-def fetch_fabric_games(
-    source: DownloadSource,
-    *,
-    client: HttpClient | None = None,
-    logger: LogCallback | None = None,
-    force: bool = False,
-) -> list[dict[str, Any]]:
-    cache_key = source.id
-    now = time.monotonic()
-    if not force:
-        cached = _FABRIC_GAME_CACHE.get(cache_key)
-        if cached and cached[0] > now:
-            return cached[1]
-    http = _fabric_http(source, client, logger)
-    payload = fetch_bytes(
-        http,
-        _fabric_urls(source, "v2/versions/game"),
-        max_size=8 * 1024 * 1024,
-        logger=lambda message: logger(message, "muted") if logger else None,
-    )
-    try:
-        data = json.loads(payload)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise VersionError(f"Fabric 游戏版本列表无效：{exc}") from exc
-    if not isinstance(data, list):
-        raise VersionError("Fabric 游戏版本列表格式错误。")
-    games: list[dict[str, Any]] = []
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        version = item.get("version")
-        if not isinstance(version, str) or not version:
-            continue
-        try:
-            version = safe_component(version, what="Fabric 游戏版本", max_length=96)
-        except VersionError:
-            continue
-        games.append({"version": version, "stable": bool(item.get("stable"))})
-    _FABRIC_GAME_CACHE[cache_key] = (now + 600.0, games)
-    return games
 
 
 def fetch_fabric_loaders(

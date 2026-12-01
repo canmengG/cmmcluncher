@@ -33,7 +33,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import math
 from pathlib import Path
 from typing import Callable, Iterable
@@ -45,7 +45,6 @@ from .errors import LauncherError
 MAX_JSON_BYTES = 64 * 1024 * 1024
 MAX_AUTH_REQUEST_BYTES = 64 * 1024
 MAX_AUTH_RESPONSE_BYTES = 1024 * 1024
-MAX_SMALL_FILE_BYTES = 4 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
 CHUNK_SIZE = 256 * 1024
 # Segmented (multi-connection) download of large files.  Small files gain
@@ -229,16 +228,6 @@ class DownloadSpec:
     @property
     def urls(self) -> tuple[str, ...]:
         return (self.url, *self.fallback_urls)
-
-
-@dataclass
-class DownloadReport:
-    downloaded: int = 0
-    skipped: int = 0
-    failed: int = 0
-    bytes_downloaded: int = 0
-    errors: list[str] = field(default_factory=list)
-    cancelled: bool = False
 
 
 def _normalise_host(host: str) -> str:

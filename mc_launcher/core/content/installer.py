@@ -24,9 +24,7 @@ from .models import (
     WorldInfo,
     _validate_content_url,
     sanitize_content_filename,
-    select_best_version,
 )
-from .sources import ContentSource, get_content_source
 
 def default_target_dir(
     game_root: Path, content_type: str, world_dir: Path | None = None
@@ -176,51 +174,6 @@ def build_content_plan(
     )
 
 
-def build_content_plan_for_version(
-    project: ContentProject,
-    content_type: str,
-    game_root: Path,
-    *,
-    game_version: str = "",
-    loader: str = "",
-    channel: str = "release",
-    version_id: str = "",
-    target_dir: Path | None = None,
-    world_dir: Path | None = None,
-    overwrite: bool = False,
-    source: ContentSource | None = None,
-) -> ContentInstallPlan:
-    """Fetch versions, select one (or ``version_id``) and build a plan."""
-    src = source or get_content_source(project.source)
-    versions = src.versions(
-        project.id, game_version=game_version, loader=loader
-    )
-    version: ContentVersion | None = None
-    if version_id:
-        version = next((item for item in versions if item.id == version_id), None)
-        if version is None:
-            raise ContentError(f"版本 {version_id} 不在 {project.title} 的版本列表中。")
-    else:
-        version = select_best_version(
-            versions, game_version=game_version, loader=loader, channel=channel
-        )
-    if version is None:
-        raise ContentError(
-            f"{project.title} 没有匹配的版本"
-            f"（游戏 {game_version or '全部'} / 加载器 {loader or '全部'}）。"
-        )
-    return build_content_plan(
-        project,
-        version,
-        version.primary_file,
-        game_root,
-        content_type,
-        target_dir=target_dir,
-        world_dir=world_dir,
-        overwrite=overwrite,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Sidecar (installed content index)
 # ---------------------------------------------------------------------------
@@ -299,11 +252,6 @@ def record_content_install(plan: ContentInstallPlan) -> Path:
     entries = [item for item in entries if item.get("path") not in drop_keys]
     entries.append(entry)
     return write_content_sidecar(plan.game_root, entries)
-
-
-def is_content_installed(game_root: Path, dest: Path) -> bool:
-    key = _entry_path(game_root, dest)
-    return any(item.get("path") == key for item in read_content_sidecar(game_root))
 
 
 # ---------------------------------------------------------------------------

@@ -16,10 +16,6 @@ class GameRoot:
     libraries_dir: Path
     assets_dir: Path
 
-    @property
-    def runtime_dir(self) -> Path:
-        return self.root / "runtime"
-
 
 @dataclass(frozen=True)
 class VersionSummary:

@@ -199,11 +199,3 @@ def required_java_major(version_data: dict) -> int | None:
             return 16
         return 8
     return None
-
-
-def java_for_version(
-    runtimes: Iterable[JavaRuntime],
-    version_data: dict,
-    game_root: Path,
-) -> JavaRuntime | None:
-    return pick_java(runtimes, required_java_major(version_data), game_root)

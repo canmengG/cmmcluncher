@@ -90,10 +90,6 @@ class CacheUsage:
     paths: tuple[Path, ...] = ()
     errors: list[str] = field(default_factory=list)
 
-    @property
-    def empty(self) -> bool:
-        return self.bytes == 0 and self.files == 0
-
 
 @dataclass
 class CleanReport:

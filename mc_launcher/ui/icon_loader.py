@@ -193,9 +193,6 @@ class AsyncIconLoader:
         self._placeholders_tree: dict[tuple[str, bool], Any] = {}
         self._placeholders_detail: dict[tuple[str, bool], Any] = {}
 
-    def set_master(self, master: tk.Misc) -> None:
-        self._master = master
-
     def clear_theme_placeholders(self) -> None:
         self._placeholders_tree.clear()
         self._placeholders_detail.clear()

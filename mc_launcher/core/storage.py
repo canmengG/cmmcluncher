@@ -31,10 +31,6 @@ def log_dir() -> Path:
     return app_data_dir() / "logs"
 
 
-def log_file() -> Path:
-    return log_dir() / "launcher.log"
-
-
 def ensure_dir(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     return path

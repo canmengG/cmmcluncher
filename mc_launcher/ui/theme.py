@@ -35,11 +35,9 @@ ACCENT_HOVER = ("#15692d", "#76e589")
 ACCENT_TEXT = ("#ffffff", "#08130a")
 ACCENT_SOFT = ("#dafbe1", "#1d3b24")
 RED = ("#cf222e", "#ff6b6b")
-RED_HOVER = ("#a40e26", "#ff8585")
 YELLOW = ("#9a6700", "#f2cc60")
 BLUE = ("#0969da", "#79c0ff")
 SELECT_BG = ("#dafbe1", "#23472c")
-DISABLED_BG = ("#eef1f5", "#11151c")
 DISABLED_TEXT = ("#8c959f", "#5c6674")
 
 RADIUS_CARD = 12

@@ -21,11 +21,9 @@ CONTENT_TYPES: dict[str, str] = {
     "resourcepack": "资源包",
     "shader": "光影包",
 }
-CONTENT_TYPE_ORDER = ("mod", "modpack", "datapack", "resourcepack", "shader")
 
 SOURCE_MODRINTH = "modrinth"
 SOURCE_CURSEFORGE = "curseforge"
-SOURCE_LABELS = {SOURCE_MODRINTH: "Modrinth", SOURCE_CURSEFORGE: "CurseForge"}
 
 MODRINTH_API = "https://api.modrinth.com/v2"
 CURSEFORGE_API = "https://api.curseforge.com/v1"
@@ -149,10 +147,6 @@ class ContentFile:
     sha1: str = ""
     sha512: str = ""
     primary: bool = False
-
-    @property
-    def has_hash(self) -> bool:
-        return bool(self.sha1)
 
 
 @dataclass(frozen=True)
@@ -370,25 +364,6 @@ class ModpackIndex:
     format: str = MODPACK_FORMAT_MODRINTH
     overrides_dir: str = "overrides"
     curseforge_files: list[CurseForgeManifestFile] = field(default_factory=list)
-
-    @property
-    def minecraft_version(self) -> str:
-        return self.dependencies.get("minecraft", "")
-
-    @property
-    def loader_summary(self) -> str:
-        parts: list[str] = []
-        for key, label in (
-            ("fabric-loader", "Fabric"),
-            ("forge", "Forge"),
-            ("neoforge", "NeoForge"),
-            ("quilt-loader", "Quilt"),
-        ):
-            if self.dependencies.get(key):
-                parts.append(f"{label} {self.dependencies[key]}")
-        if not parts and self.dependencies.get("unknown-loader"):
-            return str(self.dependencies["unknown-loader"])
-        return " / ".join(parts) if parts else "未声明加载器"
 
     @property
     def format_label(self) -> str:

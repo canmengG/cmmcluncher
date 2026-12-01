@@ -838,6 +838,3 @@ class DownloadControllerMixin:
     def _append_dl_log(self, message: str, tag: str = "info") -> None:
         self._append_log(message, tag)
 
-    def _clear_dl_log(self) -> None:
-        self._clear_log()
-

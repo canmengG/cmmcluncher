@@ -62,7 +62,6 @@ JAVA_RUNTIME_MANIFEST_URL = (
 
 PLATFORM_WINDOWS_X64 = "windows-x64"
 PLATFORM_WINDOWS_ARM64 = "windows-arm64"
-PLATFORM_WINDOWS_X86 = "windows-x86"
 
 CATALOG_TTL_SECONDS = 6 * 60 * 60
 MAX_CATALOG_BYTES = 16 * 1024 * 1024
@@ -72,17 +71,6 @@ MAX_RUNTIME_TOTAL_BYTES = 4 * 1024 * 1024 * 1024
 MAX_INSTALL_PATH_LENGTH = 220
 MARKER_NAME = ".mc-launcher-runtime.json"
 MARKER_SCHEMA = 1
-
-# Preferred Mojang component for a requested Java major version.  The catalog
-# is still the source of truth; this map only avoids downloading every
-# component manifest just to find the right one.
-COMPONENT_FOR_MAJOR = {
-    8: "jre-legacy",
-    16: "java-runtime-alpha",
-    17: "java-runtime-gamma",
-    21: "java-runtime-delta",
-    25: "java-runtime-epsilon",
-}
 
 # Vendor pages a user can visit to download a Java runtime themselves.
 VENDOR_LINKS = (
@@ -137,9 +125,6 @@ class JavaRuntimeComponent:
         major = f"Java {self.java_major}" if self.java_major else "Java"
         return f"{self.id} · {major} {self.version}"
 
-    def matches_major(self, major: int | None) -> bool:
-        return major is None or self.java_major == major
-
 
 @dataclass
 class JavaRuntimeCatalog:
@@ -161,13 +146,6 @@ class JavaRuntimeCatalog:
     ) -> JavaRuntimeComponent | None:
         entries = self.platforms.get(platform, {}).get(component_id) or []
         return max(entries, key=_component_sort_key) if entries else None
-
-    def platforms_with_runtime(self) -> list[str]:
-        return [
-            name
-            for name, entries in self.platforms.items()
-            if any(entries.values())
-        ]
 
 
 @dataclass(frozen=True)
@@ -252,10 +230,6 @@ class JavaRuntimeOutcome:
     downloaded_bytes: int = 0
     skipped_files: int = 0
     warnings: list[str] = field(default_factory=list)
-
-    @property
-    def usable(self) -> bool:
-        return self.runtime is not None
 
 
 @dataclass

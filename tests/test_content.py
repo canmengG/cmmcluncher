@@ -21,18 +21,15 @@ from mc_launcher.core.content import (
     CurseForgeSource,
     ModrinthSource,
     build_content_plan,
-    build_content_plan_for_version,
     build_facets,
     build_modpack_plan,
     content_sidecar_path,
     default_target_dir,
-    download_and_install_modpack,
     extract_zip_prefix,
     format_search_result,
     format_versions,
     install_content,
     install_modpack,
-    is_content_installed,
     list_worlds,
     read_content_sidecar,
     read_mrpack,
@@ -529,19 +526,6 @@ class FilenameAndPlanTests(unittest.TestCase):
                 self.project, version, version.primary_file, self.root, "mod"
             )
 
-    def test_build_plan_for_version(self) -> None:
-        class StubSource:
-            def versions(self, project_id, *, game_version="", loader=""):
-                return [self.version_for_stub]
-
-        stub = StubSource()
-        stub.version_for_stub = self.version
-        plan = build_content_plan_for_version(
-            self.project, "mod", self.root, source=stub
-        )
-        self.assertEqual(plan.version.id, self.version.id)
-        self.assertTrue(str(plan.dest).endswith("jei.jar"))
-
     def test_world_validation(self) -> None:
         world = self.root / "saves" / "world"
         world.mkdir(parents=True)
@@ -578,7 +562,6 @@ class InstallContentTests(unittest.TestCase):
         outcome = install_content(self.plan, client=client, confirmed=True)
         self.assertFalse(outcome.already_installed)
         self.assertEqual(self.plan.dest.read_bytes(), MOD_BYTES)
-        self.assertTrue(is_content_installed(self.root, self.plan.dest))
         entries = read_content_sidecar(self.root)
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["project_id"], "u6dRKJwZ")
@@ -698,8 +681,8 @@ class ModpackTests(unittest.TestCase):
         index = read_mrpack(self.archive)
         self.assertEqual(index.name, "Test Pack")
         self.assertEqual(index.version_id, "1.2.3")
-        self.assertEqual(index.minecraft_version, "1.20.1")
-        self.assertIn("Fabric", index.loader_summary)
+        self.assertEqual(index.dependencies.get("minecraft"), "1.20.1")
+        self.assertIn("fabric-loader", index.dependencies)
         self.assertEqual(len(index.files), 1)
         self.assertTrue(index.has_overrides)
         self.assertTrue(index.has_client_overrides)
@@ -783,43 +766,6 @@ class ModpackTests(unittest.TestCase):
         (plan.instance_dir / "user.txt").write_text("keep", encoding="utf-8")
         with self.assertRaises(ContentError):
             install_modpack(plan, client=FakeClient(), confirmed=True)
-
-    def test_download_and_install_modpack(self) -> None:
-        payload, sha1 = _make_mrpack(self.archive)
-        archive_bytes = self.archive.read_bytes()
-        project = _make_project(project_type="modpack", slug="test-pack")
-        version = _make_version(
-            id="packver1",
-            version_number="1.2.3",
-            files=(
-                ContentFile(
-                    filename="pack.mrpack",
-                    url="https://cdn.modrinth.com/data/x/versions/y/pack.mrpack",
-                    size=len(archive_bytes),
-                    sha1=hashlib.sha1(archive_bytes).hexdigest(),
-                    primary=True,
-                ),
-            ),
-        )
-        client = FakeClient(
-            downloads={
-                version.files[0].url: archive_bytes,
-                MOD_URL: b"MOD",
-            }
-        )
-        outcome = download_and_install_modpack(
-            project,
-            version,
-            version.primary_file,
-            self.root,
-            client=client,
-            confirmed=True,
-            cache_root=Path(self.temp.name) / "cache",
-        )
-        self.assertTrue(outcome.complete)
-        self.assertTrue(
-            (self.root / "modpacks" / "test-pack-1.2.3" / "mods" / "a.jar").is_file()
-        )
 
 
 class CurseForgeTests(unittest.TestCase):

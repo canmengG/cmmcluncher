@@ -32,7 +32,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable
 
 from .content import (
     CONTENT_TYPES,
@@ -51,15 +51,6 @@ from .net import CONTENT_HOSTS, CancelledError, PauseToken, SpeedTracker, valida
 from .safety import normalise_sha1, safe_component
 from .storage import app_data_dir
 
-TaskState = Literal[
-    "queued",
-    "running",
-    "paused",
-    "cancelling",
-    "succeeded",
-    "failed",
-    "cancelled",
-]
 TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled"})
 PERSISTABLE_STATES = frozenset({"queued", "running", "paused"})
 VALID_LOADERS = frozenset({"vanilla", "fabric", "forge", "neoforge", "quilt"})
@@ -602,10 +593,6 @@ class QueueTask:
         self.created_at = float(created_at) if created_at is not None else time.time()
         self.started_at: float | None = None
         self.finished_at: float | None = None
-
-    @property
-    def terminal(self) -> bool:
-        return self.state in TERMINAL_STATES
 
     @property
     def started(self) -> bool:

@@ -518,7 +518,7 @@ class CurseForgeModpackTests(unittest.TestCase):
         self.assertEqual(index.format, MODPACK_FORMAT_CURSEFORGE)
         self.assertEqual(index.name, "Sample CurseForge Pack")
         self.assertEqual(index.version_id, "1.0.0")
-        self.assertEqual(index.minecraft_version, "1.20.1")
+        self.assertEqual(index.dependencies.get("minecraft"), "1.20.1")
         self.assertEqual(index.dependencies.get("forge"), "47.4.0")
         self.assertEqual(len(index.curseforge_files), 2)
         self.assertTrue(index.has_overrides)

@@ -124,10 +124,6 @@ SOURCES = _build_sources()
 DEFAULT_SOURCE_ID = "bmclapi"
 
 
-def source_ids() -> list[str]:
-    return list(SOURCES)
-
-
 def get_source(source_id: str | None) -> DownloadSource:
     key = (source_id or DEFAULT_SOURCE_ID).strip().lower()
     if key not in SOURCES:
@@ -144,13 +140,6 @@ def source_by_label(label: str) -> DownloadSource:
         if source.name == label:
             return source
     return SOURCES[DEFAULT_SOURCE_ID]
-
-
-def all_hosts() -> frozenset[str]:
-    hosts: set[str] = set()
-    for source in SOURCES.values():
-        hosts.update(source.allowed_hosts)
-    return frozenset(hosts)
 
 
 def loader_allowed_hosts(source: DownloadSource) -> frozenset[str]:
