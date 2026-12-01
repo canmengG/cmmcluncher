@@ -104,8 +104,14 @@ from .core.profiles import (
     profile_path,
     resolve_profile_launch_options,
 )
-from .core.settings import load_config, resolve_client_id, save_client_id
+from .core.settings import (
+    ignored_update_version,
+    load_config,
+    resolve_client_id,
+    save_client_id,
+)
 from .core.storage import app_data_dir
+from .core.updates import check_for_updates, format_update_result
 from .core.version import list_versions, load_merged_version
 from .core.version_admin import (
     format_version_table,
@@ -491,6 +497,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--export-diagnostics",
         metavar="ZIP_PATH",
         help="Export a redacted diagnostic .zip bundle",
+    )
+    parser.add_argument(
+        "--check-update",
+        action="store_true",
+        help="Check GitHub Releases for a newer launcher version (read-only)",
     )
     return parser
 
@@ -1742,9 +1753,23 @@ def _account_info(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _check_update_cli(_args: argparse.Namespace) -> int:
+    result = check_for_updates(
+        APP_VERSION,
+        force=True,
+        ignore_version=ignored_update_version(),
+    )
+    print(format_update_result(result))
+    if result.error and not result.error.startswith("仓库暂未发布"):
+        return 1
+    return 0
+
+
 def main() -> int:
     parser = _build_parser()
     args = parser.parse_args()
+    if args.check_update:
+        return _check_update_cli(args)
     if args.login_microsoft:
         return _login_microsoft(args)
     if args.logout_microsoft:

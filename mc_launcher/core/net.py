@@ -143,6 +143,10 @@ ICON_HOSTS = frozenset(
     }
 )
 
+# Read-only release update check allow-list (0.12.0).  Kept strictly separate
+# from PROVIDER_HOSTS, CONTENT_HOSTS, and ICON_HOSTS.
+UPDATE_HOSTS = frozenset({"api.github.com"})
+
 PROVIDER_HOSTS = OFFICIAL_HOSTS | MIRROR_HOSTS | LOADER_HOSTS
 
 

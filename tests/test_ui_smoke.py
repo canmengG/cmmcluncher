@@ -25,6 +25,7 @@ from mc_launcher.core.taskqueue import (
     install_task_spec,
     queue_state_path,
 )
+from mc_launcher.core.updates import ENV_DISABLE_UPDATE_CHECK, ReleaseInfo, UpdateCheckResult
 from mc_launcher.core.version import list_versions
 from mc_launcher.ui.dialogs import (
     CacheDialog,
@@ -33,6 +34,7 @@ from mc_launcher.ui.dialogs import (
     JavaLinksDialog,
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
+    UpdateDialog,
     VersionManagerDialog,
     VersionProfileDialog,
 )
@@ -69,7 +71,10 @@ class LauncherUiSmokeTests(unittest.TestCase):
                 json.dumps(preconfigure, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-        return mock.patch.dict(os.environ, {"APPDATA": str(appdata)})
+        return mock.patch.dict(
+            os.environ,
+            {"APPDATA": str(appdata), ENV_DISABLE_UPDATE_CHECK: "1"},
+        )
 
     def _destroy_app(self, app: LauncherApp) -> None:
         app._closing = True
@@ -434,6 +439,53 @@ class LauncherUiSmokeTests(unittest.TestCase):
                                 dlg.destroy()
                         except Exception:
                             pass
+                    self._destroy_app(app)
+
+    def test_update_dialog_sidebar_highlight_and_skip_version(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            with self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}):
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    app.update()
+
+                    release = ReleaseInfo(
+                        tag_name="v9.9.9",
+                        version="9.9.9",
+                        name="Minecraft Launcher v9.9.9",
+                        html_url="https://github.com/canmengG/cmmcluncher/releases/tag/v9.9.9",
+                        published_at="2026-12-01T10:00:00Z",
+                        body="Release notes sample",
+                    )
+                    result = UpdateCheckResult(
+                        current_version="0.11.0",
+                        latest=release,
+                        has_update=True,
+                    )
+                    app._event_update_checked(result, manual=False)
+                    self.assertIn("9.9.9", app.update_button.cget("text"))
+
+                    dlg = UpdateDialog(app, result=result)
+                    app._update_dialog = dlg
+                    app.update()
+                    self.assertTrue(dlg.winfo_exists())
+                    self.assertIn("9.9.9", dlg.status_var.get())
+
+                    app.set_appearance_mode("light", save=False)
+                    app.update()
+                    self.assertTrue(dlg.winfo_exists())
+
+                    dlg._skip_version()
+                    app.update()
+                    self.assertNotIn("9.9.9", app.update_button.cget("text"))
+                    self.assertIn("已跳过", dlg.status_var.get())
+
+                    dlg._on_close()
+                    app.update()
+                    self.assertIsNone(app._update_dialog)
+                finally:
                     self._destroy_app(app)
 
 

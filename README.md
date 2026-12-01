@@ -227,6 +227,11 @@
     - 图标响应上限 2 MB，按二进制魔数严格校验 PNG / JPEG / WebP / GIF（拒绝 HTML / SVG 等非位图），并在 GUI 解码前检查像素上限防止解压炸弹；
     - 磁盘缓存位于 `%APPDATA%\MinecraftLauncher\cache\icons\`（上限 50 MB / 500 张 / 30 天 TTL），支持「缓存清理…」与 CLI `--clean-cache icons` 一键清理。
 
+19. **只读启动器更新提醒（0.12.0 候选）**：
+    - 使用独立的 `UPDATE_HOSTS`（`api.github.com`）只读查询本仓库 `releases/latest` 元数据（512 KB 上限），严格不加入版本/内容/图标允许列表；
+    - 返回的发布页 URL 必须为本仓库 `https://github.com/canmengG/cmmcluncher/releases/` 前缀，仅通过系统浏览器打开，**绝不自动下载或执行远端程序**；
+    - 结果按 24 小时 TTL 缓存在 `%APPDATA%\MinecraftLauncher\cache\update_check.json`，可在更新弹窗中关闭自动检查或跳过特定版本（写入 `config.json`），亦可通过 `MC_LAUNCHER_DISABLE_UPDATE_CHECK=1` 禁用启动检查。
+
 > 镜像/CDN 的可用性由第三方提供。SHA-1 能防止传输损坏和错误文件，但不能替代对下载源本身的信任；如果你只信任 Mojang，请在下载页切换到“Mojang 官方源”。
 
 ## 系统要求
@@ -625,21 +630,29 @@ py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 `
   --diagnose-crash --export-diagnostics "D:\tmp\mc-diagnostics.zip"
 ```
 
+启动器版本只读更新检查：
+
+```powershell
+# 只读查询 GitHub Releases 最新正式版本（不下载任何文件）
+py .\launcher.py --check-update
+```
+
 ## 目录结构
 
 ```text
 launcher.py                       # PyInstaller 入口
 mc_launcher/
-├─ __init__.py                    # APP_VERSION = 0.10.0
+├─ __init__.py                    # APP_VERSION 唯一版本源
 ├─ app.py / content_tab.py        # 兼容门面（转发至 mc_launcher.ui）
 ├─ launcher.py                    # CLI（严格纯标准库）
-├─ ui/                            # CustomTkinter 现代化界面（window.py / theme.py / pages/ / dialogs/）
+├─ ui/                            # CustomTkinter 现代化界面（window.py / theme.py / controllers/ / pages/ / dialogs/）
 └─ core/                          # 严格纯标准库核心层
    ├─ auth.py                     # 离线 UUID、用户名校验
    ├─ cache.py                    # 缓存目录统计、安全清理、格式化
-   ├─ content.py                  # Modrinth/CurseForge、内容计划、下载、ZIP/mrpack、sidecar、原子替换
+   ├─ content/                    # 模块化内容子包（models / sources / curseforge / installer / modpack_archive）
    ├─ diagnostics.py              # 崩溃日志分析、12 类规则引擎、敏感信息脱敏与 ZIP 诊断包导出
    ├─ errors.py                   # LauncherError / VersionError
+   ├─ icons.py                    # 异步图标安全下载与 cache/icons/ 缓存
    ├─ install.py                  # 安装计划、校验、补齐、虚拟资源、下载调度
    ├─ installed.py                # 已安装内容扫描、.disabled 启停、安全删除与手动更新检查
    ├─ java.py                     # Java 探测与版本评分
@@ -656,9 +669,10 @@ mc_launcher/
    ├─ profiles.py                 # 按版本独立配置（.mc-launcher-profile.json）、JVM 预设与参数校验
    ├─ safety.py                   # 路径/名称/哈希校验
    ├─ secure_store.py             # Windows DPAPI 令牌存储
-   ├─ settings.py                 # config.json 读写、client ID 优先级
+   ├─ settings.py                 # config.json 读写、client ID 与更新偏好
    ├─ storage.py                  # 本机缓存/安装器/日志路径
    ├─ taskqueue.py                # 下载任务队列（排队/并发上限/暂停/取消/JSON 持久化恢复）
+   ├─ updates.py                  # 只读 GitHub Releases 更新检查与 24h 本地缓存
    ├─ version.py                  # 版本扫描、继承合并、库/资源解析
    └─ version_admin.py            # 本地版本详情、加载器识别、安全删除
 tests/
@@ -676,13 +690,17 @@ tests/
 ├─ test_profiles.py               # 按版本独立配置、直连参数、停止进程与 CLI
 ├─ test_installed.py              # 已安装内容扫描、.disabled 启停、手动更新检查与原子替换
 ├─ test_diagnostics.py            # 崩溃诊断规则、敏感信息脱敏、ZIP 诊断包导出与 CLI
-├─ test_ui_smoke.py               # CustomTkinter 主窗/主题/队列角标/全弹窗/已安装与诊断 UI 冒烟 + 依赖边界
+├─ test_updates.py                # 只读更新检查、UPDATE_HOSTS 隔离、24h 缓存与 CLI --check-update
+├─ test_ui_smoke.py               # CustomTkinter 主窗/主题/队列角标/全弹窗/更新与诊断 UI 冒烟 + 依赖边界
 ├─ fixtures/content/              # Modrinth/CurseForge 固定 JSON fixture（离线测试）
 └─ manual_download_check.py       # 需联网的手工集成检查（install/verify/repair/resume）
 assets/icon.ico
+pyproject.toml                    # ruff 静态检查配置
 build.ps1
-ci.ps1
+ci.ps1                            # unittest + compileall + ruff + preflight
+scripts/preflight.ps1
 .github/workflows/ci.yml
+.github/workflows/release.yml     # v* Tag 自动构建与 Draft Release
 ```
 
 本机数据：

@@ -1,8 +1,8 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-11-30（Asia/Shanghai）
-- **当前版本**：`0.11.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.11.0` 全部 3 个增量并发布 `0.11.0`）
+- **更新时间**：2026-12-01（Asia/Shanghai）
+- **当前版本**：`0.11.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`；`0.12.0` 4 个增量分支待用户统一审查并确认合入 `main` 后发版）
+- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 为 `0.11.0`，`0.12.0` 堆叠分支 `solo/ci-ruff-release` → `solo/refactor-core-content` → `solo/refactor-ui-shell` → `solo/update-checker`）
 - **发布包**：`release\MinecraftLauncher-0.11.0-win64.zip`（21,788,299 字节 / 1028 条目；SHA-256 `E0E5447DE10802DD0D566486D64CAF3C901416F4662A4E99718A6419BC31F145`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
@@ -65,10 +65,10 @@
 
 - **发布包**：`release\MinecraftLauncher-0.11.0-win64.zip`（21,788,299 字节 / 1028 条目；SHA-256 `E0E5447DE10802DD0D566486D64CAF3C901416F4662A4E99718A6419BC31F145`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
 - **代码地图**：
-  - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`icon_loader.py`、`pages/`、`dialogs/`）、兼容门面 `mc_launcher/app.py` / `mc_launcher/content_tab.py`、`mc_launcher/launcher.py`（CLI）
-  - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`，仅 GUI 层）、`requirements-dev.txt`
-  - 核心层（纯标准库）：`mc_launcher/core/`（`msauth`、`secure_store`、`net`、`install`、`loaders`、`modpack`、`content`、`icons`、`installed`、`diagnostics`、`taskqueue`、`profiles`、`launch`、`version`、`version_admin`、`java`、`java_runtime`、`cache`、`mirrors`、`settings`、`paths`、`safety`、`storage`、`manifest`、`models`、`errors`）
-  - 测试与脚本：`tests/`（含 `test_speed_eta.py`、`test_icons.py`、`test_profiles.py`、`test_installed.py`、`test_diagnostics.py`、`test_ui_smoke.py`；`manual_download_check.py` 不被自动收集）、`ci.ps1`、`build.ps1`、`scripts/preflight.ps1`、`.github/workflows/ci.yml`
+  - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`icon_loader.py`、`controllers/`、`pages/`、`dialogs/`）、兼容门面 `mc_launcher/app.py` / `mc_launcher/content_tab.py`、`mc_launcher/launcher.py`（CLI）
+  - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`，仅 GUI 层）、`requirements-dev.txt`（`pyinstaller==6.22.3`、`ruff==0.12.0`）、`pyproject.toml`
+  - 核心层（纯标准库）：`mc_launcher/core/`（`msauth`、`secure_store`、`net`、`install`、`loaders`、`modpack`、`content/`、`icons`、`installed`、`diagnostics`、`taskqueue`、`profiles`、`launch`、`version`、`version_admin`、`java`、`java_runtime`、`cache`、`mirrors`、`settings`、`updates`、`paths`、`safety`、`storage`、`manifest`、`models`、`errors`）
+  - 测试与脚本：`tests/`（含 `test_updates.py`、`test_speed_eta.py`、`test_icons.py`、`test_profiles.py`、`test_installed.py`、`test_diagnostics.py`、`test_ui_smoke.py`；`manual_download_check.py` 不被自动收集）、`ci.ps1`、`build.ps1`、`scripts/preflight.ps1`、`.github/workflows/ci.yml`、`.github/workflows/release.yml`
 - **本机数据（不入库）**：`%APPDATA%\MinecraftLauncher\`（`config.json`、`account.dat`、`queue.json`、`cache/`、`logs/`）、`%LOCALAPPDATA%\MinecraftLauncher\installers\`、`HANDOFF.local.md`。
 
 ---
@@ -95,6 +95,11 @@
 
 ## 4. 最近交接记录
 
+- **2026-12-01 `0.12.0` 待审查分支（堆叠 4 增量，待用户统一审查并确认合入 `main` 与发版）**：
+  - 增量 1 `solo/ci-ruff-release`（`a52bbc6`）：接入 `ruff==0.12.0`（`pyproject.toml` `E/F/W` 忽略 `E501`，全仓 49 处告警清零）与 `scripts/preflight.ps1` 到 `ci.ps1` 和 `.github/workflows/ci.yml`；新增 `.github/workflows/release.yml`（`v*` Tag 自动门禁 + `build.ps1` + `SHA256SUMS.txt` + Draft Release）；修复 `tests/test_ui_smoke.py` 中 `JavaRuntimeDialog._load_catalog` 触发阻塞警告框的偶发卡顿。
+  - 增量 2A `solo/refactor-core-content`（`8a29e2f`）：将 `core/content.py`（3,053 行）拆解为纯标准库子包 `core/content/`（`models`/`sources`/`curseforge`/`installer`/`modpack_archive` + `__init__.py` 119 项兼容导出）；`test_ui_smoke.py` AST 纯标准库边界检查升级为 `.rglob("*.py")`。
+  - 增量 2B `solo/refactor-ui-shell`（`370241c`）：将 `ui/window.py`（3,284 行）拆为 `ui/controllers/` 3 Mixin + 主壳，`ui/pages/content_page.py`（2,185 行）拆为 2 Mixin + 主页，全仓消除 2,000+ 行文件，PyInstaller 构建与 exe 冒烟通过。
+  - 增量 3 `solo/update-checker`（当前分支）：新增 `UPDATE_HOSTS = {"api.github.com"}`、纯标准库 `core/updates.py`（24h 缓存、SemVer、URL 前缀校验、`draft`/`prerelease` 过滤）、`settings.py` 开关与跳过版本、`UpdateDialog`、侧边栏底部提示/2 秒静默检查、CLI `--check-update` 与 `tests/test_updates.py`。
 - **2026-11-30 `0.11.0` 发布**：快进合并 `solo/download-speed-eta`（`fa8ee90`）、`solo/content-thumbnails`（`d64dec7`）与 `solo/light-theme-audit`（`277eada`），`APP_VERSION` 升至 `0.11.0`，同步更新 `README.md`；270 测试、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.11.0-win64.zip`（21,788,299 字节 / 1028 条目，SHA-256 `E0E5447DE10802DD0D566486D64CAF3C901416F4662A4E99718A6419BC31F145`），exe 冒烟标题 `Minecraft Launcher 0.11.0`。
 - **2026-11-30 `solo/light-theme-audit`（0.11.0 增量 3，已合入 `main` `277eada`）**：巡检并修复浅色模式视觉问题（提升 `theme.py` 浅色 `ACCENT` 对比度、统一 `CTkSegmentedButton` 为 `ACCENT_SOFT`+`TEXT` 高对比、补齐 `CacheDialog.refresh_theme` 与 `window.py` 弹窗广播、收敛 `QueuePage` 列宽避免裁切及消除 `clam` Treeview 深色白边）；刷新 `screenshots/content-tab.png`、`queue-page.png` 并新增脱敏浅色代表图 `ui-light.png`、`content-light.png`；更新 `README.md` 与 `tests/test_ui_smoke.py` 双向主题切换测试。
 - **2026-11-30 `solo/content-thumbnails`（0.11.0 增量 2，已合入 `main` `d64dec7`）**：新增纯标准库 `core/icons.py`（独立 `ICON_HOSTS` 白名单、2 MB 限流、PNG/JPEG/WebP/GIF 魔数校验、`cache/icons/` 50 MB / 500 张 / 30 天 TTL 缓存与 `core/cache.py` `icons` 分类清理）；GUI 层固定引入 `pillow==12.0.0`（`ui/icon_loader.py`，主线程创建 Tk 图像与像素炸弹防护，缺失时降级占位图），内容页列表（24×24）与详情卡片（56×56）异步加载；新增 `tests/test_icons.py` 并扩展 AST 边界校验禁 `core/` 与 CLI 导入 `PIL`。

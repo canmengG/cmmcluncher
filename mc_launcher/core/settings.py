@@ -57,3 +57,31 @@ def resolve_client_id(explicit: str | None = None) -> str:
     if env:
         return env
     return saved_client_id()
+
+
+def auto_check_updates_enabled() -> bool:
+    """Return whether background update checks on startup are enabled."""
+    value = load_config().get("auto_check_updates")
+    if isinstance(value, bool):
+        return value
+    return True
+
+
+def set_auto_check_updates(enabled: bool) -> None:
+    """Persist the background update-check preference in config.json."""
+    data = load_config()
+    data["auto_check_updates"] = bool(enabled)
+    save_config(data)
+
+
+def ignored_update_version() -> str:
+    """Return the version string skipped by the user, if any."""
+    value = load_config().get("ignored_update_version", "")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def set_ignored_update_version(version: str) -> None:
+    """Persist the skipped release version string in config.json."""
+    data = load_config()
+    data["ignored_update_version"] = str(version or "").strip()
+    save_config(data)

@@ -53,16 +53,26 @@ from ..core.net import (
 from ..core.profiles import (
     VersionProfile,
 )
-from ..core.settings import resolve_client_id
+from ..core.settings import (
+    auto_check_updates_enabled,
+    ignored_update_version,
+    resolve_client_id,
+)
 from ..core.taskqueue import (
     TaskQueue,
     queue_state_path,
+)
+from ..core.updates import (
+    ENV_DISABLE_UPDATE_CHECK,
+    UpdateCheckResult,
+    check_for_updates,
 )
 from .dialogs import (
     CacheDialog,
     CrashDiagnosticsDialog,
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
+    UpdateDialog,
     VersionManagerDialog,
     VersionProfileDialog,
 )
@@ -205,6 +215,10 @@ class LauncherApp(
         self._crash_dialog: CrashDiagnosticsDialog | None = None
         self._cache_dialog: CacheDialog | None = None
         self._java_dialog: JavaRuntimeDialog | None = None
+        self._update_dialog: UpdateDialog | None = None
+        self._latest_update_result: UpdateCheckResult | None = None
+        self._update_after_id: str | None = None
+        self._update_checking = False
         self._java_warning_key: tuple | None = None
 
         # Layout & theme state
@@ -232,6 +246,8 @@ class LauncherApp(
             )
         if self.task_queue.restored_count or self.task_queue.load_warnings:
             self.after(320, self._announce_restored_queue)
+        if auto_check_updates_enabled() and os.environ.get(ENV_DISABLE_UPDATE_CHECK) != "1":
+            self._update_after_id = self.after(2000, self._schedule_startup_update_check)
         self.update_queue_badge(self.task_queue.snapshots())
 
     # ------------------------------------------------------------------
@@ -303,6 +319,10 @@ class LauncherApp(
                 else "Modrinth"
             ),
             "appearance_mode": self.appearance_mode,
+            "auto_check_updates": bool(self._config.get("auto_check_updates", True)),
+            "ignored_update_version": str(
+                self._config.get("ignored_update_version", "")
+            ).strip(),
         }
         try:
             path = self._config_file()
@@ -579,6 +599,16 @@ class LauncherApp(
         )
         self.theme_switch.pack(fill="x", pady=(0, 8))
 
+        self.update_button = make_button(
+            bottom,
+            f"检查更新 · v{APP_VERSION}",
+            self._open_update_dialog,
+            font_family=self._font_family,
+            height=28,
+            font_size=11,
+        )
+        self.update_button.pack(fill="x", pady=(0, 8))
+
         make_label(
             bottom,
             "SHA-1 · 主机白名单",
@@ -735,6 +765,7 @@ class LauncherApp(
             self._cache_dialog,
             self._java_dialog,
             self._crash_dialog,
+            self._update_dialog,
         ):
             if dialog is not None:
                 try:
@@ -912,6 +943,92 @@ class LauncherApp(
             return
         self._cache_dialog = CacheDialog(self)
 
+    def _schedule_startup_update_check(self) -> None:
+        self._update_after_id = None
+        if self._closing or not auto_check_updates_enabled():
+            return
+        self._start_update_check(manual=False)
+
+    def _start_update_check(self, *, manual: bool = False) -> None:
+        if self._closing or self._update_checking:
+            return
+        self._update_checking = True
+        ignore_ver = ignored_update_version()
+
+        def worker() -> None:
+            result = check_for_updates(
+                APP_VERSION,
+                force=manual,
+                ignore_version=ignore_ver,
+            )
+            self._post("update_checked", result, manual)
+
+        threading.Thread(target=worker, daemon=True, name="update-check").start()
+
+    def _refresh_update_button(self) -> None:
+        if not hasattr(self, "update_button"):
+            return
+        result = self._latest_update_result
+        if result is not None and result.has_update and result.latest is not None:
+            self.update_button.configure(
+                text=f"发现新版本 v{result.latest.version}",
+                fg_color=ACCENT_SOFT,
+                hover_color=SELECT_BG,
+                text_color=ACCENT,
+                border_color=ACCENT,
+            )
+        else:
+            self.update_button.configure(
+                text=f"检查更新 · v{APP_VERSION}",
+                fg_color=CARD,
+                hover_color=CARD_HOVER,
+                text_color=TEXT,
+                border_color=BORDER,
+            )
+
+    def _on_update_result_updated(self, result: UpdateCheckResult) -> None:
+        self._latest_update_result = result
+        self._refresh_update_button()
+
+    def _event_update_checked(
+        self, result: UpdateCheckResult, manual: bool = False
+    ) -> None:
+        self._update_checking = False
+        self._latest_update_result = result
+        self._refresh_update_button()
+        if self._update_dialog is not None:
+            try:
+                if self._update_dialog.winfo_exists():
+                    self._update_dialog.apply_result(result)
+            except tk.TclError:
+                pass
+        if result.error:
+            self._append_log(f"更新检查：{result.error}", "muted")
+        elif result.has_update and result.latest is not None:
+            self._append_log(
+                f"发现新版本 v{result.latest.version}（只读提醒，可在侧边栏“检查更新”查看详情）。",
+                "info",
+            )
+        elif manual and result.latest is not None:
+            self._append_log(f"当前已是最新版本 v{APP_VERSION}。", "muted")
+
+    def _open_update_dialog(self) -> None:
+        if self._closing:
+            return
+        if self._update_dialog is not None:
+            try:
+                if self._update_dialog.winfo_exists():
+                    self._update_dialog.deiconify()
+                    self._update_dialog.lift()
+                    self._update_dialog.focus_set()
+                    return
+            except tk.TclError:
+                pass
+        self._update_dialog = UpdateDialog(self, result=self._latest_update_result)
+        if self._latest_update_result is None:
+            self._update_dialog.set_checking(True)
+            self._start_update_check(manual=True)
+
     # ------------------------------------------------------------------
     # Event polling & unified log
     # ------------------------------------------------------------------
@@ -1077,6 +1194,11 @@ class LauncherApp(
         self.content_page.shutdown()
         self._save_config()
         self._closing = True
+        if getattr(self, "_update_after_id", None) is not None:
+            try:
+                self.after_cancel(self._update_after_id)
+            except tk.TclError:
+                pass
         if getattr(self, "_poll_after_id", None) is not None:
             try:
                 self.after_cancel(self._poll_after_id)
