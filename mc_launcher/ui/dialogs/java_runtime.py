@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
@@ -27,7 +28,6 @@ from ...core.java_runtime import (
     find_installed_runtime,
     format_runtime_report,
     install_java_runtime,
-    manual_java_links,
     resolve_component,
     scan_installed_runtimes,
     validate_install_root,
@@ -66,7 +66,6 @@ from ..theme import (
     make_treeview,
     resolve_color,
 )
-from .java_links import JavaLinksDialog
 
 
 class JavaRuntimeDialog(ctk.CTkToplevel):
@@ -291,7 +290,7 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
         helper = ctk.CTkFrame(options_body, fg_color="transparent")
         helper.grid(row=3, column=1, columnspan=2, sticky="w", pady=(6, 0))
         self.links_button = make_button(
-            helper, "手动下载网址…", self._show_links, font_family=self._font, width=120
+            helper, "官网下载 Java", self._show_links, font_family=self._font, width=120
         )
         self.links_button.pack(side="left")
         self.import_button = make_button(
@@ -1214,8 +1213,17 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
             messagebox.showerror("无法打开文件夹", f"{target}\n{exc}", parent=self)
 
     def _show_links(self) -> None:
-        links = manual_java_links(self.owner.required_java_major, self._selected)
-        JavaLinksDialog(self, self.owner, links)
+        major = (
+            self.owner.required_java_major
+            or (self._selected.java_major if self._selected else None)
+            or 17
+        )
+        url = f"https://adoptium.net/temurin/releases/?os=windows&arch=x64&version={major}"
+        try:
+            webbrowser.open(url)
+            self._append_log(f"已在浏览器打开 Adoptium 下载页：{url}", "info")
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("无法打开浏览器", f"{url}\n\n{exc}", parent=self)
 
     # -- busy / close ----------------------------------------------
 

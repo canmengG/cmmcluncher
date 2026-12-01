@@ -72,40 +72,6 @@ MAX_INSTALL_PATH_LENGTH = 220
 MARKER_NAME = ".mc-launcher-runtime.json"
 MARKER_SCHEMA = 1
 
-# Vendor pages a user can visit to download a Java runtime themselves.
-VENDOR_LINKS = (
-    (
-        "Eclipse Adoptium（Temurin，推荐）",
-        "https://adoptium.net/temurin/releases/?os=windows&arch=x64&version={major}",
-        "下载 Windows x64 的 JDK 或 JRE zip，解压后用“导入已有 Java…”选择 bin\\java.exe。",
-    ),
-    (
-        "Microsoft Build of OpenJDK",
-        "https://learn.microsoft.com/java/openjdk/download",
-        "微软维护的 OpenJDK；选择 Windows x64 zip。",
-    ),
-    (
-        "Azul Zulu",
-        "https://www.azul.com/downloads/?version=java-{major}-lts&os=windows&architecture=x86-64-bit&package=jdk",
-        "适合需要长期支持版本的场景；选择 Windows x64 zip。",
-    ),
-    (
-        "Amazon Corretto",
-        "https://aws.amazon.com/corretto/",
-        "免费长期支持发行版；选择 Windows x64 zip。",
-    ),
-    (
-        "BellSoft Liberica",
-        "https://bell-sw.com/pages/downloads/",
-        "提供 JRE/JDK 的 Windows x64 包。",
-    ),
-    (
-        "Oracle JDK",
-        "https://www.oracle.com/java/technologies/downloads/",
-        "Oracle 许可与 OpenJDK 不同，商用前请阅读其条款。",
-    ),
-)
-
 
 @dataclass(frozen=True)
 class JavaRuntimeComponent:
@@ -301,13 +267,6 @@ class InstalledRuntime:
     def label(self) -> str:
         version = self.version or "未知版本"
         return f"{self.component_id} · {version}"
-
-
-@dataclass(frozen=True)
-class ManualJavaLink:
-    label: str
-    url: str
-    note: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -1351,54 +1310,8 @@ def find_installed_runtime(
 
 
 # ---------------------------------------------------------------------------
-# Manual download links / formatting
+# Formatting
 # ---------------------------------------------------------------------------
-
-
-def manual_java_links(
-    java_major: int | None = None,
-    component: JavaRuntimeComponent | None = None,
-) -> list[ManualJavaLink]:
-    major = java_major or (component.java_major if component else None) or 17
-    links = [
-        ManualJavaLink(
-            "Mojang Java 运行时清单（官方，JSON）",
-            JAVA_RUNTIME_MANIFEST_URL,
-            "官方启动器使用的清单；可按组件和平台查看/下载单个文件。",
-        )
-    ]
-    if component is not None:
-        links.append(
-            ManualJavaLink(
-                f"{component.id} 组件清单（{component.platform}）",
-                component.manifest_url,
-                "该组件的文件列表与 SHA-1；适合手工核对或脚本下载。",
-            )
-        )
-    for label, template, note in VENDOR_LINKS:
-        links.append(ManualJavaLink(label, template.format(major=major), note))
-    return links
-
-
-def format_component_table(
-    components: Iterable[JavaRuntimeComponent], required_major: int | None = None
-) -> str:
-    items = list(components)
-    lines = [
-        f"{'组件':<26} {'Java':<6} {'版本':<24} {'平台':<16} 说明",
-        "-" * 96,
-    ]
-    for item in items:
-        mark = ""
-        if required_major is not None and item.java_major == required_major:
-            mark = "匹配当前版本"
-        elif item.experimental:
-            mark = "实验/快照"
-        lines.append(
-            f"{item.id:<26} {str(item.java_major or '?'):<6} "
-            f"{item.version:<24} {item.platform:<16} {mark}"
-        )
-    return "\n".join(lines)
 
 
 def format_runtime_report(report: RuntimeVerifyReport) -> str:

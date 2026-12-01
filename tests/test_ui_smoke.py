@@ -15,7 +15,6 @@ from unittest import mock
 from mc_launcher.core.cache import CATEGORY_ORDER
 from mc_launcher.core.content import ContentProject, ContentSearchResult
 from mc_launcher.core.diagnostics import diagnose_crash
-from mc_launcher.core.java_runtime import manual_java_links
 from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
 from mc_launcher.core.models import LaunchPlan
 from mc_launcher.core.paths import ensure_game_root
@@ -31,7 +30,6 @@ from mc_launcher.ui.dialogs import (
     CacheDialog,
     CrashDiagnosticsDialog,
     CurseForgeKeyDialog,
-    JavaLinksDialog,
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
     UpdateDialog,
@@ -241,7 +239,6 @@ class LauncherUiSmokeTests(unittest.TestCase):
                         VersionManagerDialog(app),
                         CacheDialog(app),
                         JavaRuntimeDialog(app),
-                        JavaLinksDialog(app, app, manual_java_links()),
                         MicrosoftLoginDialog(app, initial_client_id="00000000-0000-0000-0000-000000000000"),
                         CurseForgeKeyDialog(app, current="", font_family=app._font_family),
                     ):

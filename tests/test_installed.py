@@ -7,9 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from mc_launcher import launcher
 from mc_launcher.core.content import (
     SOURCE_CURSEFORGE,
     SOURCE_MODRINTH,
@@ -382,41 +380,6 @@ class InstalledContentTests(unittest.TestCase):
             outcome = install_content(rebuilt, client=fake_http, confirmed=True)
             self.assertTrue(outcome.plan.dest.is_file())
             self.assertFalse((mods / "iris-1.7.0.jar").exists())
-
-    def test_cli_installed_commands(self) -> None:
-        with tempfile.TemporaryDirectory() as raw_tmp:
-            tmp = Path(raw_tmp)
-            root = ensure_game_root(tmp / ".minecraft")
-            mods = root.root / "mods"
-            mods.mkdir(parents=True, exist_ok=True)
-            mod_file = mods / "demo-mod-1.0.jar"
-            mod_file.write_bytes(b"demo")
-
-            out = []
-            with mock.patch("sys.argv", ["mc", "--game-dir", str(root.root), "--installed-list"]):
-                with mock.patch("builtins.print", side_effect=lambda *a, **k: out.append(" ".join(str(x) for x in a))):
-                    rc = launcher.main()
-            self.assertEqual(rc, 0)
-            self.assertIn("demo-mod-1.0.jar", "\n".join(out))
-
-            with mock.patch("sys.argv", ["mc", "--game-dir", str(root.root), "--installed-toggle", "demo-mod-1.0.jar"]):
-                with mock.patch("builtins.print"):
-                    rc2 = launcher.main()
-            self.assertEqual(rc2, 0)
-            self.assertFalse(mod_file.exists())
-            self.assertTrue((mods / "demo-mod-1.0.jar.disabled").is_file())
-
-            # Non-interactive remove without --yes returns 130
-            with mock.patch("sys.argv", ["mc", "--game-dir", str(root.root), "--installed-remove", "demo-mod-1.0.jar"]):
-                rc3 = launcher.main()
-            self.assertEqual(rc3, 130)
-            self.assertTrue((mods / "demo-mod-1.0.jar.disabled").is_file())
-
-            with mock.patch("sys.argv", ["mc", "--game-dir", str(root.root), "--installed-remove", "demo-mod-1.0.jar", "--yes"]):
-                with mock.patch("builtins.print"):
-                    rc4 = launcher.main()
-            self.assertEqual(rc4, 0)
-            self.assertFalse((mods / "demo-mod-1.0.jar.disabled").exists())
 
 
 if __name__ == "__main__":

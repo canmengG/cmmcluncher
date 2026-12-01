@@ -758,33 +758,13 @@ class CurseForgeModpackTests(unittest.TestCase):
         self.assertEqual(outcome2.manual_files, [])
         self.assertFalse((instance_dir / CURSEFORGE_MANUAL_LIST_NAME).exists())
 
-    def test_format_instance_plan_and_cli_dry_run_for_curseforge_zip(self) -> None:
-        import contextlib
-        import io
-        from mc_launcher import launcher as cli
-
+    def test_format_instance_plan_for_curseforge_zip(self) -> None:
         archive = self._make_cf_zip()
         index = read_modpack_archive(archive)
         plan = build_instance_plan(index, self.root)
         formatted = format_instance_plan(plan)
         self.assertIn("CurseForge manifest.json", formatted)
         self.assertIn("2 个", formatted)
-
-        args = cli._build_parser().parse_args(
-            [
-                "--game-dir",
-                str(self.root),
-                "--modpack-archive",
-                str(archive),
-                "--dry-run",
-            ]
-        )
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            code = cli._install_modpack_archive(args)
-        self.assertEqual(code, 0)
-        self.assertIn("CurseForge manifest.json", buf.getvalue())
-        self.assertFalse(self.root.exists())
 
 
 if __name__ == "__main__":

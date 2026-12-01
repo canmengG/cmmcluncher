@@ -23,10 +23,8 @@ from mc_launcher.core.java_runtime import (
     choose_component,
     default_install_root,
     find_installed_runtime,
-    format_component_table,
     format_runtime_report,
     install_java_runtime,
-    manual_java_links,
     resolve_component,
     scan_installed_runtimes,
     validate_install_root,
@@ -506,24 +504,6 @@ class JavaRuntimeTests(unittest.TestCase):
     def test_default_install_root_is_below_game_root(self) -> None:
         game = self.work / "game"
         self.assertEqual(default_install_root(game), (game / "runtime").resolve())
-
-    def test_manual_links_include_mojang_and_vendor_pages(self) -> None:
-        links = manual_java_links(21, _component("java-runtime-delta", "21.0.7", 21))
-        labels = [item.label for item in links]
-        self.assertTrue(any("Mojang" in item for item in labels))
-        self.assertTrue(any("Adoptium" in item for item in labels))
-        self.assertTrue(any("Microsoft" in item for item in labels))
-        urls = [item.url for item in links]
-        self.assertTrue(any("launchermeta.mojang.com" in item for item in urls))
-        self.assertTrue(any("adoptium.net" in item for item in urls))
-        self.assertTrue(any("version=21" in item for item in urls))
-
-    def test_format_component_table_marks_required_major(self) -> None:
-        text = format_component_table(
-            [_component("java-runtime-gamma", "17.0.15", 17)], required_major=17
-        )
-        self.assertIn("java-runtime-gamma", text)
-        self.assertIn("匹配当前版本", text)
 
 
 if __name__ == "__main__":
