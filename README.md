@@ -1,6 +1,12 @@
 # Minecraft 启动器（本地 + 下载器 + 内容中心）
 
-一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。**0.11.0 已发布**：在 0.10.0 基础上完成 **下载与视觉提效**，并保留 0.10.0 及以前全部能力：
+一个 Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（核心层与 CLI 严格纯 Python 标准库，GUI 层使用 `customtkinter` 与 `pillow`）。**0.12.0 已发布**：在 0.11.0 基础上完成 **工程稳固、大模块解耦与只读更新提醒**，并保留 0.11.0 及以前全部能力：
+
+- **CI 门禁与 Tag 自动发版（0.12.0）**：新增 `pyproject.toml`（`ruff` `E/F/W` 规则），在 `ci.ps1` 与 `.github/workflows/ci.yml` 接入 `ruff check` 与 `scripts/preflight.ps1`；新增 `.github/workflows/release.yml`，推送 `v*` Tag 自动校验版本号与全门禁、打包便携压缩包、生成 `SHA256SUMS.txt` 并创建 Draft GitHub Release。
+- **核心与 UI 大模块解耦（0.12.0）**：将 3,053 行的 `core/content.py` 拆分为纯标准库子包 `mc_launcher/core/content/`（`models` / `sources` / `curseforge` / `installer` / `modpack_archive` + 兼容重导出）；将 `ui/window.py`（3,284 行）与 `ui/pages/content_page.py`（2,185 行）分别拆为职责清晰的控制器/浏览器/安装 Mixin 模块，全仓消除 2,000+ 行单文件。
+- **只读 GitHub Releases 更新提醒（0.12.0）**：新增纯标准库 `core/updates.py` 与 `UPDATE_HOSTS`（`api.github.com`）独立白名单，支持 24 小时本地缓存、SemVer 严格对比、仓库 Releases URL 校验与 `draft`/`prerelease` 过滤；侧边栏底部展示状态提示与 `UpdateDialog` 详情窗（支持关闭自动检查、跳过指定版本与仅浏览器打开发布页），并新增 CLI `--check-update`。
+
+0.11.0 已包含能力：
 
 - **实时下载速度与剩余时间 ETA（0.11.0）**：在纯标准库 `core/net.py` 抽离暂停感知的滑动窗口 `SpeedTracker` 与 `format_speed` / `format_eta`，全面接入下载队列页（「速度 / 剩余」列 + 顶部总速率）、游戏/加载器下载页、内容页直装（含整合包）与 Java 运行时弹窗。
 - **内容页异步图标缩略图与安全缓存（0.11.0）**：`core/icons.py` 仅允许 HTTPS 与独立 `ICON_HOSTS` 图标域名白名单，流式限长 2 MB 并严格校验 PNG/JPEG/WebP/GIF 魔数；原子写入 `%APPDATA%\MinecraftLauncher\cache\icons\`（50 MB / 500 张 / 30 天 TTL 自动淘汰），并纳入「缓存清理…」与 CLI `--clean-cache icons` 管理；GUI 层通过 `pillow==12.0.0` 异步圆角缩放并在主线程渲染列表 24×24 与详情 56×56 图标（缺失 Pillow 时自动降级占位图）。
@@ -227,7 +233,7 @@
     - 图标响应上限 2 MB，按二进制魔数严格校验 PNG / JPEG / WebP / GIF（拒绝 HTML / SVG 等非位图），并在 GUI 解码前检查像素上限防止解压炸弹；
     - 磁盘缓存位于 `%APPDATA%\MinecraftLauncher\cache\icons\`（上限 50 MB / 500 张 / 30 天 TTL），支持「缓存清理…」与 CLI `--clean-cache icons` 一键清理。
 
-19. **只读启动器更新提醒（0.12.0 候选）**：
+19. **只读启动器更新提醒（0.12.0）**：
     - 使用独立的 `UPDATE_HOSTS`（`api.github.com`）只读查询本仓库 `releases/latest` 元数据（512 KB 上限），严格不加入版本/内容/图标允许列表；
     - 返回的发布页 URL 必须为本仓库 `https://github.com/canmengG/cmmcluncher/releases/` 前缀，仅通过系统浏览器打开，**绝不自动下载或执行远端程序**；
     - 结果按 24 小时 TTL 缓存在 `%APPDATA%\MinecraftLauncher\cache\update_check.json`，可在更新弹窗中关闭自动检查或跳过特定版本（写入 `config.json`），亦可通过 `MC_LAUNCHER_DISABLE_UPDATE_CHECK=1` 禁用启动检查。
@@ -810,7 +816,7 @@ py -m compileall -q mc_launcher tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 ```
 
-GitHub Actions：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 测试与 `compileall`，并在测试通过后安装 PyInstaller、执行 `build.ps1 -NoZip` 上传 `dist/MinecraftLauncher` artifact。
+GitHub Actions：`.github/workflows/ci.yml` 在 Windows runner 上跑 Python 3.11/3.13 测试、`compileall`、`ruff check` 与 `scripts/preflight.ps1`，并在测试通过后安装 PyInstaller、执行 `build.ps1 -NoZip` 上传 `dist/MinecraftLauncher` artifact；`.github/workflows/release.yml` 在推送 `v*` Tag 时自动执行全门禁打包并创建 Draft Release。
 
 需要联网的手工集成检查（会真实下载到指定目录，`resume` 会先中断再续传）：
 
@@ -832,15 +838,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 产物：
 
 - `dist\MinecraftLauncher\MinecraftLauncher.exe`
-- `release\MinecraftLauncher-0.10.0-win64.zip`
+- `release\MinecraftLauncher-0.12.0-win64.zip`
 
 发布包是 **onedir**，必须保留 `MinecraftLauncher.exe` 和 `_internal` 文件夹；不能只复制 exe。
 
-0.10.0 发布包的大小与 SHA-256 见 `process.md`（发布包内 README 不写入自身哈希以避免循环）。
+0.12.0 发布包的大小与 SHA-256 见 `process.md`（发布包内 README 不写入自身哈希以避免循环）。
 
-配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录、外观主题等会自动保存。
+配置从 `%APPDATA%\MinecraftLauncher\config.json` 读取；下载并发/分段、下载源、游戏目录、外观主题与更新检查偏好会自动保存。
 
-## 已验证范围（2026-11-30）
+## 已验证范围（2026-12-01）
+
+0.12.0（工程稳固 + 模块解耦 + 只读更新提醒，已打包）：
+
+- **277 个单元/UI 冒烟/安全测试全部通过**；`py -m compileall -q mc_launcher tests`、`py -m ruff check mc_launcher tests`、`.\ci.ps1` 与 `.\scripts\preflight.ps1 -Release` 通过；exe 冒烟标题 `Minecraft Launcher 0.12.0`。
+- **只读更新提醒（`tests/test_updates.py`、`tests/test_ui_smoke.py`）**：覆盖 `UPDATE_HOSTS` 与其余主机白名单隔离、SemVer 解析对比、仓库 Release URL 防篡改校验、24 小时缓存命中/过期/损坏容错、`draft`/`prerelease` 过滤、404/403/网络异常降级、CLI `--check-update` 与 `UpdateDialog` 主题同步/跳过版本持久化。
+- **模块拆解与依赖边界**：`mc_launcher/core/`（含 `core/content/` 子包）与 `launcher.py` 通过递归 AST 校验确认无 `customtkinter` 与 `PIL` 导入，兼容门面 `mc_launcher.app` / `mc_launcher.content_tab` 与全部现有测试保持兼容。
+
+0.11.0（下载与视觉提效，已打包）：
+
+- **270 个单元/UI 冒烟/安全测试全部通过**；`.\ci.ps1` 与 `.\scripts\preflight.ps1 -Release` 通过；覆盖全链路 `SpeedTracker` 速率与 ETA、`ICON_HOSTS` 异步缩略图与 `cache/icons/` 清理、浅色模式全页对比度与 Treeview 边框审计。
 
 0.10.0（玩家体验深化，已打包）：
 
