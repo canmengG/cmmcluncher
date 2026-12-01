@@ -113,8 +113,6 @@
 
 ![Java 运行时管理](screenshots/java-runtime.png)
 
-![手动下载 Java 网址](screenshots/java-links.png)
-
 ![微软账户登录](screenshots/ms-login.png)
 
 ## 主要功能
@@ -125,7 +123,7 @@
 - 解析客户端 jar、libraries、natives、资源索引、log4j 配置。
 - 自动检测 Java：`JAVA_HOME`、`PATH`、`.minecraft/runtime`、常见 JDK 目录。
 - 根据版本 JSON 的 `javaVersion.majorVersion` 推荐 Java。
-- Java 运行时管理（0.4.0）：无匹配 Java 时提示；“获取 Java…”可查看 Mojang 组件、选择安装位置和下载源、确认后下载、取消、校验/补齐、导入已有 `java.exe`，以及复制/打开自行下载的官方网址。
+- Java 运行时管理（0.4.0）：无匹配 Java 时提示；“获取 Java…”可查看 Mojang 组件、选择安装位置和下载源、确认后下载、取消、校验/补齐、导入已有 `java.exe`，或一键打开 Adoptium 官网手动下载。
 - 微软账户登录（0.7.0）：启动页“微软登录…”使用 Microsoft 设备代码流程；登录成功后使用正版档案名、UUID 与 Minecraft 访问令牌启动，令牌到期会自动刷新；刷新令牌用 Windows DPAPI 加密保存，退出登录会删除。
 - 离线回退：未登录或退出登录时仍使用本地玩家名离线启动；微软登录失败不会破坏已安装版本。
 - 版本隔离：勾选后游戏目录使用 `versions/<版本>/`，自动识别 PCL、HMCL、mods、saves、options.txt 等标记；带 `inheritsFrom` 的加载器/整合包版本（NeoForge、Quilt、Forge、Fabric）默认隔离，不再读取共享 `.minecraft/mods`。
@@ -315,7 +313,7 @@ Java 版本建议：
 6. **只有勾选“我确认下载并安装…”并点击“开始下载并安装”**，再在确认框中点“是”后才会联网下载。下载中可“暂停/继续”（保留分片），或“取消”（删除本次文件和未完成分片）。
 7. 下载完成后可选择是否立即切换为该 Java；也可以稍后在启动页“浏览…”选择。
 8. “校验选中安装”逐个校验 SHA-1；发现缺失/损坏时，按钮会变为“校验并补齐”，只下载有问题的文件。
-9. 不想经过启动器下载时，点“手动下载网址…”可打开或复制 Mojang 清单以及 Adoptium、Microsoft、Azul、Corretto、BellSoft、Oracle 的地址；下载 zip 解压后回到本窗口点“导入已有 Java…”选择 `bin\java.exe`。
+9. 不想经过启动器下载时，点“官网下载 Java”可在浏览器打开 Eclipse Adoptium 下载页；下载 Windows x64 zip 解压后回到本窗口点“导入已有 Java…”选择 `bin\java.exe`。
 
 > `jre-legacy` 是 Mojang 提供的 Java 8u51，较旧。如果旧版本游戏对 Java 8 有更高要求，建议手动下载较新的 Java 8 发行版并“导入已有 Java…”。
 
@@ -330,22 +328,16 @@ Java 版本建议：
    - 普通内容默认 `mods/`、`resourcepacks/`、`shaderpacks/`；可“浏览…”改到游戏目录内的其他文件夹；
    - 数据包：先在“世界”下拉选择世界，或点“浏览世界…”选择包含 `level.dat` 的文件夹；
    - 整合包：固定创建隔离版本 `versions/<项目>-<版本>/`，版本目录本身就是游戏目录。
-7. 点“下载并安装”，确认项目、版本、文件名、大小和依赖后开始。启动器会先安装 `.mrpack` 声明的 Minecraft + Fabric/Forge，再整理内容；进度条和“内容日志”会显示阶段，可随时“取消”。
+7. 点“下载并安装”，确认项目、版本、文件名、大小和依赖后立即加入后台**下载队列**开始下载；可在左侧“下载队列”页面查看进度、速度/ETA 并随时暂停、继续或取消。
 8. 完成后普通内容记录到 `.mc-launcher-content.json`；整合包会写 `.mc-launcher-modpack.json`，创建可启动版本并自动刷新/选中该版本。
 
 **从本地压缩包安装**：
 
-1. 内容页结果区点“从压缩包安装…”，选择 `.mrpack` 或包含 `modrinth.index.json` 的 ZIP。
-2. 启动器读取索引并显示 Minecraft 版本、加载器、版本目录和内容文件数；确认后才开始。
+1. 内容页结果区点“从压缩包安装…”，选择 `.mrpack`、包含 `modrinth.index.json` 的 ZIP 或 CurseForge 整合包 ZIP（`manifest.json`）。
+2. 启动器读取索引并显示 Minecraft 版本、加载器、版本目录和内容文件数；确认后自动加入下载队列执行。
 3. 如果实例已存在，会询问覆盖同名文件；否则只补齐缺失文件。
-4. CLI 示例：
 
-```powershell
-py .\launcher.py --game-dir "D:\game\.minecraft" --modpack-archive "D:\packs\pack.mrpack" --yes
-py .\launcher.py --game-dir "D:\game\.minecraft" --modpack-archive "D:\packs\pack.zip" --modpack-name "my-pack" --dry-run
-```
-
-> 0.6.0 的自动加载器支持 **原版 / Fabric / Forge / NeoForge / Quilt**。整合包会安装对应加载器并注册可启动的 `versions/<实例>`；本地压缩包也可在确认框中选择“加入下载队列”。
+> 自动加载器支持 **原版 / Fabric / Forge / NeoForge / Quilt**。整合包会安装对应加载器并注册可启动的 `versions/<实例>`；所有 GUI 下载安装统一由后台 `TaskQueue` 调度并支持断点持久化。
 
 CurseForge 可选：点右上“CurseForge Key…”粘贴 API Key（保存在本机 `config.json`，不会写入日志或发布包）。没有 Key 时请使用 Modrinth；CurseForge 作者禁止第三方分发时，启动器会拒绝自动下载并给出项目页面链接。
 
@@ -471,52 +463,14 @@ py .\launcher.py --game-dir "D:\game\.minecraft" `
   --game-version 1.20.1 --username Steve --dry-run
 ```
 
-版本管理：
+版本列表：
 
 ```powershell
 # 显示类型、加载器、占用、修改时间、是否隔离
 py .\launcher.py --game-dir "D:\game\.minecraft" --list-versions --details
-
-# 删除单个版本（交互确认；脚本里加 --yes）
-py .\launcher.py --game-dir "D:\game\.minecraft" --remove-version 1.19.3
-py .\launcher.py --game-dir "D:\game\.minecraft" --remove-version 1.19.3 --yes
 ```
 
-缓存：
-
-```powershell
-py .\launcher.py --cache-info
-py .\launcher.py --game-dir "D:\game\.minecraft" --cache-info
-py .\launcher.py --game-dir "D:\game\.minecraft" `
-  --clean-cache partial --yes
-py .\launcher.py --clean-cache manifests --yes   # 类别：manifests/icons/installers/natives/partial/all
-```
-
-Java 运行时：
-
-```powershell
-# 查看当前版本需要什么 Java、本机检测到什么、启动器装了什么（不下载）
-py .\launcher.py --java-info --game-dir "D:\game\.minecraft" `
-  --game-version 1.20.1
-
-# 列出 Mojang 可用组件（不下载）
-py .\launcher.py --list-java --source mojang --required-java 17
-
-# 只显示安装计划和下载量，不写任何文件
-py .\launcher.py --install-java 17 --java-dir "F:\Java\mc" --dry-run
-
-# 下载安装：会先显示文件数/大小并询问；脚本中必须加 --yes
-py .\launcher.py --install-java 17 --java-dir "F:\Java\mc" `
-  --source bmclapi --yes
-
-# 校验；需要补齐时再次执行上面的 --install-java（只补缺失/损坏文件）
-py .\launcher.py --verify-java java-runtime-gamma --java-dir "F:\Java\mc"
-
-# 只打印 Mojang 清单和发行版下载网址
-py .\launcher.py --java-urls --required-java 17
-```
-
-`--install-java` 接受组件名（`java-runtime-gamma`、`jre-legacy` 等）或 Java 大版本号（`8`、`16`、`17`、`21`、`25`）。未给 `--yes` 且不是交互终端时直接退出，不下载任何文件；`--dry-run` 无论是否 `--yes` 都不会写入。
+> 缓存清理、Java 运行时管理、版本删除、内容中心浏览/安装与已安装内容管理均在图形界面中提供统一交互；命令行聚焦启动、安装/校验、账户认证、崩溃诊断与更新检查。
 
 微软账户：
 
@@ -537,58 +491,6 @@ py .\launcher.py --game-dir "D:\game\.minecraft" `
 
 `--login-microsoft` 会打印一个 `user_code` 和验证网址，完成浏览器登录后终端才会返回。client ID 也会保存到本机 `config.json`，下次可省略 `--ms-client-id`。
 
-内容下载（默认 Modrinth；`--content-type` 可取 mod/modpack/datapack/resourcepack/shader）：
-
-```powershell
-# 搜索（只读，不写文件）
-py .\launcher.py --content-search jei --content-type mod `
-  --content-game-version 1.20.1 --content-loader fabric --content-limit 5
-
-# 搜索数据包（服务端使用 project_type:mod + loaders:datapack）
-py .\launcher.py --content-search terralith --content-type datapack `
-  --content-game-version 1.20.1
-
-# 列出版本（只读）
-py .\launcher.py --content-versions jei --content-type mod `
-  --content-game-version 1.20.1 --content-loader fabric
-
-# 只打印安装计划，不下载
-py .\launcher.py --content-install jei --content-type mod `
-  --content-game-version 1.20.1 --content-loader fabric `
-  --game-dir "D:\game\.minecraft" --dry-run
-
-# 下载安装（交互确认；脚本加 --yes）
-py .\launcher.py --content-install jei --content-type mod `
-  --content-game-version 1.20.1 --content-loader fabric `
-  --game-dir "D:\game\.minecraft" --yes
-
-# 数据包必须指定世界（包含 level.dat）
-py .\launcher.py --content-install terralith --content-type datapack `
-  --content-game-version 1.20.1 --content-world "D:\game\.minecraft\saves\World" `
-  --game-dir "D:\game\.minecraft" --yes
-
-# 整合包（自动安装 Minecraft + Fabric/Forge，并创建隔离版本）
-py .\launcher.py --content-install fabulously-optimized --content-type modpack `
-  --content-game-version 1.20.1 --content-loader fabric `
-  --game-dir "D:\game\.minecraft" --dry-run
-
-# 从本地 .mrpack / ZIP 安装（同样自动创建可启动版本）
-py .\launcher.py --modpack-archive "D:\packs\pack.mrpack" `
-  --game-dir "D:\game\.minecraft" --dry-run
-py .\launcher.py --modpack-archive "D:\packs\pack.zip" --modpack-name "my-pack" `
-  --game-dir "D:\game\.minecraft" --yes
-
-# 只整理整合包内容，不安装游戏/加载器，也不注册版本
-py .\launcher.py --modpack-archive "D:\packs\pack.mrpack" --modpack-no-launch `
-  --game-dir "D:\game\.minecraft" --yes
-
-# CurseForge（Key 也可保存在 config.json；命令行参数不会写入日志）
-py .\launcher.py --content-search jei --content-source curseforge `
-  --curseforge-key "<your-key>"
-```
-
-`--content-channel release`（默认，优先 release）或 `latest`（按日期最新）；`--content-version` 可指定版本号或版本 ID；`--content-dir` 可覆盖安装目录（必须位于游戏目录内）；`--yes` 只跳过确认，不会绕过 SHA-1/路径/来源校验。
-
 下载并发：
 
 ```powershell
@@ -608,20 +510,6 @@ py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --profile
 py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 `
   --jvm-args "-XX:+UseG1GC" --width 1280 --height 720 --fullscreen `
   --quick-play-server "play.example.com:25565" --dry-run
-```
-
-已安装内容管理与更新检查（0.10.0）：
-
-```powershell
-# 列出已安装的 Mod / 资源包 / 光影 / 数据包
-py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --installed-list --content-type mod
-
-# 启用/禁用（切换 .disabled）或删除文件（删除需交互确认或 --yes）
-py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --installed-toggle sodium.jar
-py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --installed-remove oldmod.jar --yes
-
-# 手动检查更新（只读，不下载）
-py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --installed-check-updates --content-type mod
 ```
 
 崩溃自动诊断与脱敏导出（0.10.0）：
