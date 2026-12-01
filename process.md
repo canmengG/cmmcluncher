@@ -8,7 +8,7 @@
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
 - **当前结论**：**272 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.12.1` 已打包，包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.12.1` 正常。微软 allowlist 已于 2026-11-03 生效（实网登录、1.20.1 启动与 `online-mode=true` 服务器通过）。
 
-> **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.8.0 的详尽实现说明、安全设计详述、历史问题清单与逐版本回归记录已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
+> **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.12.1 的详尽实现说明、安全设计详述、历史问题清单、逐版本回归记录及开发者参考（目录结构/CLI/源码构建）已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
 ---
 
@@ -96,6 +96,7 @@
 
 ## 4. 最近交接记录
 
+- **2026-12-01 `solo/readme-player-docs`（纯文档改版，暂未重打 0.12.1 发布包）**：将 `README.md` 重写为面向玩家的极简快览手册（对齐 `0.12.1` 实际行为，无代码/CLI 块与逐版流水账，2×2 展示 4 张核心截图）；将原 `README.md` 中 `0.9.0–0.12.1` 变更、安全扩展、验证记录与修正后的 `0.12.1` 开发者参考无损归档至 `docs/history.md`；删除 `screenshots/` 中 6 张多余及旧版 Tkinter 截图。
 - **2026-12-01 `0.12.1` 发布**：快进合并 `solo/subtraction-refactor`（`9c5cb99`，4 层减法重构 + 文档同步，净删 3,146 行、完整保留 CurseForge 在线 API / `manifest.json` 与 `tests/manual_download_check.py`），`APP_VERSION` 升至 `0.12.1`；272 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目，SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`），exe 冒烟标题 `Minecraft Launcher 0.12.1`，并推送 `v0.12.1` Tag 触发 Draft Release。
   - Tier 1（`e2a7b24`）：删除遗留原型 `minecraft_releases.py`、孤立 fixture `modrinth_search_datapack.json` 与 25 处零生产引用死代码/过期 API（`fetch_fabric_games`、`DownloadReport`、`download_and_install_modpack`、`build_content_plan_for_version` 等）。
   - Tier 2（`db2a691`）：移除 `mc_launcher/app.py` / `content_tab.py` 兼容门面、`core/content/__init__.py` 精简 63 个零外部引用导出；将 5 份 `_is_link_like`、`_remove_tree`/`_resolved`/`_clamp_int`、`_write_atomic`、`_unlink_quietly`、`file_matches`、弹窗 `_bring_front` 与 `_append_dl_log`/`_event_dl_log` 收敛至现有基础模块。

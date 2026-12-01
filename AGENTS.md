@@ -1,7 +1,7 @@
 # AGENTS.md — 编码代理入口（Antigravity）
 
 本文件是编码代理的入口。人类文档见 [README.md](README.md)，当前活动状态与交接见
-[process.md](process.md)（已精简至 `< 250` 行，可直接整文件读取），0.1.x–0.8.0 历史归档见
+[process.md](process.md)（已精简至 `< 250` 行，可直接整文件读取），0.1.x–0.12.1 历史归档与开发者参考见
 [docs/history.md](docs/history.md)，本机私有交接见 `HANDOFF.local.md`（已 gitignore，不随仓库发布）。
 
 ## 项目与分层依赖策略

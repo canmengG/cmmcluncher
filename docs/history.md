@@ -1,7 +1,7 @@
-# 历史归档：0.1.x – 0.8.0 实施说明、安全详述、问题清单与回归记录
+# 历史归档与开发者参考（0.1.x – 0.12.1）
 
-> 本文档从 [process.md](../process.md) 无损归档（2026-11-29），完整保留 0.1.x 至 0.8.0 的实现说明（§3）、网络安全设计（§4）、历史问题与限制（§5）、逐版本实施与回归明细（§6.1–§6.19）以及历史发布包 SHA-256 清单（§7）。
-> 当前活动交接、运行模式、阶段规则与最近动态请直接阅读 [process.md](../process.md)。
+> 本文档无损归档了 **0.1.x 至 0.12.1** 的完整实现说明、网络安全设计详述、历史问题清单、逐版本实施与回归验证记录、历史发布包 SHA-256 清单（§3–§8），以及从 `README.md` 迁出的 **0.12.1 开发者参考**（目录结构、精简 CLI、源码运行/测试/打包与本机数据路径，见 §9）。
+> 面向玩家的使用指南见 [README.md](../README.md)；当前活动交接、运行模式与阶段规则见 [process.md](../process.md) 与 [AGENTS.md](../AGENTS.md)。
 
 ---
 
@@ -1037,3 +1037,219 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 > 0.5.1 发布包 SHA-256：`304186B0D53AEBECADFE59B6BEC9DCC8E5E028495DC5A2AE81DF40B6DAC2D7F9`（13,578,431 字节 / 1007 条目）
 > 0.5.0 发布包 SHA-256：`FE824BA317FFF9C102AEE1F940E10DE6E69647A98853EDE658DD3331076160AF`（13,556,619 字节 / 1007 条目）
 > 0.4.0 发布包 SHA-256：`76B9E6C2BD69B6C92B43860B63CDE0C9613D975E3422EBB0B2FFDA2A2EBCD9DD`
+
+---
+
+## 8. 0.9.0 – 0.12.1 版本变更、安全扩展与验证记录
+
+> 以下内容从早期 `README.md` 与 `process.md` 无损归档，完整保留 `0.9.0` 至 `0.12.1` 的逐版本能力、安全新增策略、下载源/加载器实现机制与验收明细。
+
+### 8.1 逐版本能力摘要与验证记录
+
+#### 0.12.1（2026-12-01，全仓减法重构与交互收口）
+
+- **GUI 下载通路统一收口至后台队列**：下载页与内容页所有安装/整合包导入操作统一经由 `TaskQueue` 后台执行，支持暂停/继续/取消、实时速度/ETA 与断点持久化，删除 ~720 行重复直装线程、进度/暂停/取消控件与旧“下载队列…”按钮；保留「检查完整性」页内执行。
+- **代码瘦身与去重**：净删 3,146 行冗余/死代码与 6 个过期文件（含 `minecraft_releases.py`、`app.py`、`content_tab.py` 兼容门面、`ui/dialogs/java_links.py` 等），精简 `core/content/__init__.py` 63 个未使用导出；将跨模块重复的符号链接检测、目录清理、原子写盘、文件校验、弹窗置顶与日志格式化收敛至既有基础模块。
+- **交互与 CLI 精简**：移除二级弹窗 `JavaLinksDialog`（改为“官网下载 Java”一键打开 Adoptium 官网）；`mc_launcher/launcher.py` 聚焦启动、安装/校验、微软账户、崩溃诊断与更新检查，裁剪 1,088 行与 GUI 重叠的重型交互 CLI（CurseForge 在线 API 与本地 `manifest.json` 完整保留）。
+- **验证与打包**：**272 个单元/UI 冒烟/安全测试全部通过**；`py -m compileall -q mc_launcher tests`、`py -m ruff check mc_launcher tests`、`.\ci.ps1` 与 `.\scripts\preflight.ps1 -Release` 通过；`mc_launcher/core/` 与 `launcher.py` 通过递归 AST 纯标准库边界校验；exe 冒烟标题 `Minecraft Launcher 0.12.1`。
+
+#### 0.12.0（2026-12-01，工程稳固、模块解耦与只读更新提醒）
+
+- **CI 门禁与 Tag 自动发版**：新增 `pyproject.toml`（`ruff` `E/F/W` 规则），在 `ci.ps1` 与 `.github/workflows/ci.yml` 接入 `ruff check` 与 `scripts/preflight.ps1`；新增 `.github/workflows/release.yml`，推送 `v*` Tag 自动校验版本号与全门禁、打包便携压缩包、生成 `SHA256SUMS.txt` 并创建 Draft GitHub Release。
+- **核心与 UI 大模块解耦**：将 3,053 行的 `core/content.py` 拆分为纯标准库子包 `mc_launcher/core/content/`（`models` / `sources` / `curseforge` / `installer` / `modpack_archive`）；将 `ui/window.py`（3,284 行）与 `ui/pages/content_page.py`（2,185 行）分别拆为控制器/浏览器/安装 Mixin 模块，全仓消除 2,000+ 行单文件。
+- **只读 GitHub Releases 更新提醒**：新增纯标准库 `core/updates.py` 与 `UPDATE_HOSTS`（`api.github.com`）独立白名单，支持 24 小时本地缓存、SemVer 严格对比、仓库 Releases URL 校验与 `draft`/`prerelease` 过滤；侧边栏底部展示状态提示与 `UpdateDialog` 详情窗（支持关闭自动检查、跳过指定版本与仅浏览器打开发布页），并新增 CLI `--check-update`。
+- **验证与打包**：**277 个单元/UI 冒烟/安全测试全部通过**；`compileall`、`ruff`、`ci.ps1` 与 `preflight.ps1 -Release` 通过；exe 冒烟标题 `Minecraft Launcher 0.12.0`。
+
+#### 0.11.0（2026-11-30，实时速度/ETA、异步缩略图与浅色模式巡检）
+
+- **实时下载速度与剩余时间 ETA**：在纯标准库 `core/net.py` 抽离暂停感知的滑动窗口 `SpeedTracker` 与 `format_speed` / `format_eta`，接入下载队列页（「速度 / 剩余」列 + 顶部总速率）、游戏/加载器下载、内容安装与 Java 运行时弹窗。
+- **内容页异步图标缩略图与安全缓存**：`core/icons.py` 仅允许 HTTPS 与独立 `ICON_HOSTS` 图标域名白名单，流式限长 2 MB 并严格校验 PNG/JPEG/WebP/GIF 魔数；原子写入 `%APPDATA%\MinecraftLauncher\cache\icons\`（50 MB / 500 张 / 30 天 TTL 自动淘汰），并纳入「缓存清理…」管理；GUI 层固定引入 `pillow==12.0.0`（`ui/icon_loader.py`），主线程创建 Tk 图像并防像素炸弹，异步渲染列表 24×24 与详情 56×56 图标（缺失 Pillow 时降级占位图）。
+- **浅色模式全页巡检与视觉修复**：提升浅色主色与分段切换器对比度，补齐 `CacheDialog` 与全部弹窗主题同步，收敛 `QueuePage` 列宽并消除 Treeview 深色白边。
+- **验证与打包**：**270 个单元/UI 冒烟/安全测试全部通过**；`ci.ps1` 与 `preflight.ps1 -Release` 通过；exe 冒烟标题 `Minecraft Launcher 0.11.0`。
+
+#### 0.10.0（2026-11-30，玩家体验深化）
+
+- **按版本独立配置与启动增强**：新增 `core/profiles.py`、`VersionProfileDialog` 与启动页「版本设置…」（`versions/<版本>/.mc-launcher-profile.json`），支持独立内存、独立 Java、自定义 JVM 参数（含 G1GC / Aikar / ZGC 预设，保留 Windows 反斜杠路径并防注入）、自定义分辨率/全屏、直连服务器（1.20+ `--quickPlayMultiplayer` / 旧版 `--server` + `--port`）及游戏运行中「结束游戏」强行终止。
+- **已安装内容管理与手动更新**：新增 `core/installed.py`、`InstalledContentPanel` 与内容页「在线浏览 | 已安装管理」切换，扫描 `mods/`、`resourcepacks/`、`shaderpacks/` 与世界 `datapacks/`，支持 `.disabled` 安全启停与删除、手动检查更新（含 Modrinth `/version_files/update` 批量 SHA-1 识别）及经 `TaskQueue` 的 `replace_path` 原子替换更新。
+- **崩溃自动诊断与脱敏导出**：新增 `core/diagnostics.py`、`CrashDiagnosticsDialog` 与日志栏「崩溃诊断…」，游戏非零退出自动分析崩溃报告、`hs_err_pid*.log` 与运行日志，匹配 12 类常见原因并提取疑似模组，支持一键复制或导出自动脱敏（剥离令牌 / UUID / API Key / 系统用户名 / 玩家名 / 连接 IP）的 `.zip` 诊断包。
+- **验证与打包**：**256 个单元/UI 冒烟/安全测试全部通过**；`ci.ps1` 与 `preflight.ps1 -Release` 通过；exe 冒烟标题 `Minecraft Launcher 0.10.0`。
+
+#### 0.9.0（2026-11-30，CustomTkinter UI 现代化改版）
+
+- **现代化界面与导航布局**：GUI 层固定引入 `customtkinter==5.2.2`（`core/` 与 CLI 保持 100% 纯标准库）；采用左侧导航栏（`启动游戏` / `下载 / 安装` / `内容 / 资源` / `下载队列` 及实时未完成角标）、圆角卡片与双色语义配色，支持深色 / 浅色 / 跟随系统主题切换并持久化至 `config.json`。
+- **统一可折叠日志与独立队列页**：底部新增默认折叠的统一运行日志抽屉；下载队列提升为侧边栏一级页面；全部管理/登录对话框同步重设计；UI 拆分为 `mc_launcher/ui/` 模块化目录。
+- **验证与打包**：**240 个单元/UI 冒烟/安全测试全部通过**；`ci.ps1` 与 `preflight.ps1 -Release` 通过；exe 冒烟标题 `Minecraft Launcher 0.9.0`。
+
+### 8.2 0.9.0 – 0.12.1 新增网络安全约束（续 §4）
+
+18. **内容图标缩略图（0.11.0）**：
+    - 使用独立的 `ICON_HOSTS`（`cdn.modrinth.com`、`cdn-raw.modrinth.com`、`media.forgecdn.net`、`mediafilez.forgecdn.net`、`edge.forgecdn.net`），与游戏版本下载主机和内容安装包主机分离，强制 HTTPS 与 `strict_redirects=True`；
+    - 图标响应上限 2 MB，按二进制魔数严格校验 PNG / JPEG / WebP / GIF（拒绝 HTML / SVG 等非位图），并在 GUI 解码前检查像素上限防止解压炸弹；
+    - 磁盘缓存位于 `%APPDATA%\MinecraftLauncher\cache\icons\`（上限 50 MB / 500 张 / 30 天 TTL），支持「缓存清理…」一键清理。
+19. **只读启动器更新提醒（0.12.0）**：
+    - 使用独立的 `UPDATE_HOSTS`（`api.github.com`）只读查询本仓库 `releases/latest` 元数据（512 KB 上限），严格不加入版本/内容/图标允许列表；
+    - 返回的发布页 URL 必须为本仓库 `https://github.com/canmengG/cmmcluncher/releases/` 前缀，仅通过系统浏览器打开，**绝不自动下载或执行远端程序**；
+    - 结果按 24 小时 TTL 缓存在 `%APPDATA%\MinecraftLauncher\cache\update_check.json`，可在更新弹窗中关闭自动检查或跳过特定版本（写入 `config.json`），亦可通过环境变量 `MC_LAUNCHER_DISABLE_UPDATE_CHECK=1` 禁用启动检查。
+
+### 8.3 下载源与加载器实现机制
+
+- **Fabric**：游戏版本与加载器列表来自 Fabric Meta；加载器列表与 profile JSON 同时向官方 Meta 与 BMCLAPI 镜像并发竞争取先返回结果；profile 中的 `maven.fabricmc.net` 库优先 BMCLAPI Maven 再回退官方；安装只写 JSON 与下载库，不执行下载的代码。
+- **Forge**：版本列表来自 Forge Maven `maven-metadata.xml` 与 `promotions_slim.json`；安装流程为：先校验原版 → 下载官方 installer 并校验 `.sha1` → 通过所选源预取依赖 → 用户确认后以固定参数执行 `java -jar forge-installer.jar --installClient <游戏目录>`（不经 shell）→ 补齐校验库；启动时把实际客户端 jar 加入 `-DignoreList` 避免 BootstrapLauncher 模块冲突。
+- **NeoForge**：1.20.1 使用 legacy 坐标 `net.neoforged:forge:1.20.1-<版本>`，1.20.2+ 使用 `net.neoforged:neoforge:<版本>` 并按 Minecraft 版本推导前缀（1.21.1 → `21.1.*`，26.3 → `26.3.0.*`）；将 `/releases/...` 优先重写至 BMCLAPI Maven；若镜像无 `.sha1` 且官方主机不可达，日志发出警告并改用 ZIP / `install_profile.json` / `version.json` 一致性结构校验。
+- **Quilt**：版本列表来自 `meta.quiltmc.org/v3/versions/loader/<游戏版本>`；profile 中的 Fabric Maven 库优先 BMCLAPI，`org.quiltmc:*` 走官方 Quilt Maven（Quilt Meta 与 Quilt Maven 暂无 BMCLAPI 镜像）。
+- **BMCLAPI 特殊处理**：元数据与游戏主文件优先 BMCLAPI 并与官方并发竞争，资源对象默认优先 Mojang 资源 CDN 避免小文件限流；302 重定向至公开 CDN 时强制校验非内网/非 IP 字面量，失败自动回退官方 URL。
+
+### 8.4 0.9.0 – 0.12.1 发布包 SHA-256 归档
+
+> 0.12.1 发布包 SHA-256：`4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`（21,746,490 字节 / 1027 条目）
+> 0.12.0 发布包 SHA-256：`A48C2139CDCAFDA2C5B4133A93930EF4557917D9959829E8D5C97CDBDADFDD7D`（21,832,495 字节 / 1028 条目）
+> 0.11.0 发布包 SHA-256：`E0E5447DE10802DD0D566486D64CAF3C901416F4662A4E99718A6419BC31F145`（21,788,299 字节 / 1028 条目）
+> 0.10.0 发布包 SHA-256：`742B8EDC3593094ACF022D6F28AA5065D7DE3B2DAB4008667655138C74013F38`（14,396,002 字节 / 1019 条目）
+> 0.9.0 发布包 SHA-256：`93389B607F42A155E15E65785C5702AF77179323B89C61FD1526347C98FCCC7E`（14,291,474 字节 / 1019 条目）
+
+---
+
+## 9. 开发者参考（0.12.1 基线）
+
+### 9.1 仓库目录结构
+
+```text
+launcher.py                       # PyInstaller 与源码 GUI/CLI 入口
+mc_launcher/
+├─ __init__.py                    # APP_VERSION 唯一版本源
+├─ __main__.py                    # python -m mc_launcher 入口
+├─ launcher.py                    # 精简核心 CLI（严格纯标准库）
+├─ ui/                            # CustomTkinter 模块化 GUI（依赖 requirements.txt）
+│  ├─ window.py                   # 主窗口壳、导航栏与主题广播
+│  ├─ theme.py                    # 配色、组件工厂与缩放/DPI 辅助
+│  ├─ icon_loader.py              # Pillow 异步缩略图解码与占位图
+│  ├─ controllers/                # launch_mixin / download_mixin / queue_mixin
+│  ├─ pages/                      # launch_page / download_page / content_page (+ browser/install mixins) / installed_panel / queue_page
+│  └─ dialogs/                    # cache_dialog / cf_key / crash_dialog / java_runtime / ms_login / update_dialog / version_manager / version_profile
+└─ core/                          # 严格纯 Python 标准库核心层
+   ├─ auth.py                     # 离线 UUID、用户名校验
+   ├─ cache.py                    # 5 类缓存统计与安全清理（manifests/icons/installers/natives/partial）
+   ├─ content/                    # 内容子包（models / sources / curseforge / installer / modpack_archive）
+   ├─ diagnostics.py              # 崩溃日志分析、12 类规则引擎、脱敏与 ZIP 诊断包导出
+   ├─ errors.py                   # LauncherError / VersionError
+   ├─ icons.py                    # ICON_HOSTS 安全图标下载与 cache/icons/ 缓存
+   ├─ install.py                  # 安装计划、校验、补齐、虚拟资源与下载调度
+   ├─ installed.py                # 已安装内容扫描、.disabled 启停、删除与手动更新检查
+   ├─ java.py                     # Java 探测与版本评分
+   ├─ java_runtime.py             # Mojang Java 清单/组件、确认后下载与校验
+   ├─ launch.py                   # 启动参数、natives、进程启动与停止
+   ├─ loaders.py                  # Fabric/Forge/NeoForge/Quilt 元数据、安装器与依赖预取
+   ├─ manifest.py                 # 版本清单、版本 JSON 与元数据缓存
+   ├─ mirrors.py                  # Mojang / BMCLAPI 源与 URL 重写
+   ├─ models.py                   # 核心数据模型
+   ├─ modpack.py                  # 整合包依赖解析、隔离实例与游戏/加载器编排
+   ├─ msauth.py                   # Microsoft 设备代码、Xbox/Minecraft 令牌链
+   ├─ net.py                      # HTTPS、允许列表、重定向/SSRF、单流/分段下载、SpeedTracker、文件锁
+   ├─ paths.py                    # 游戏目录、空目录初始化与版本隔离
+   ├─ profiles.py                 # 按版本独立配置（.mc-launcher-profile.json）与 JVM 预设
+   ├─ safety.py                   # 路径/名称/哈希/符号链接安全校验
+   ├─ secure_store.py             # Windows DPAPI 令牌存储
+   ├─ settings.py                 # config.json 读写、client ID 与更新偏好
+   ├─ storage.py                  # 本机缓存/安装器/日志路径
+   ├─ taskqueue.py                # 下载任务队列（并发/暂停/取消/queue.json 原子持久化）
+   ├─ updates.py                  # UPDATE_HOSTS 只读 GitHub Releases 更新检查与 24h 缓存
+   ├─ version.py                  # 版本扫描、inheritsFrom 合并与库/资源解析
+   └─ version_admin.py            # 本地版本详情、加载器识别与安全删除
+tests/
+├─ test_core.py / test_download.py / test_segments.py / test_speed_eta.py
+├─ test_cache.py / test_version_admin.py / test_java_runtime.py
+├─ test_content.py / test_modpack.py / test_loaders.py / test_icons.py
+├─ test_taskqueue.py / test_msauth.py / test_profiles.py / test_installed.py
+├─ test_diagnostics.py / test_updates.py / test_ui_smoke.py
+├─ fixtures/content/              # Modrinth / CurseForge 离线测试 fixture
+└─ manual_download_check.py       # 手工联网集成检查（不被 unittest 自动收集）
+assets/icon.ico
+pyproject.toml                    # ruff 静态检查配置
+requirements.txt                  # GUI 固定依赖（customtkinter==5.2.2, pillow==12.0.0）
+requirements-dev.txt              # 开发/打包依赖（pyinstaller==6.22.3, ruff==0.12.0）
+build.ps1 / ci.ps1 / scripts/preflight.ps1
+.github/workflows/ci.yml / release.yml
+```
+
+### 9.2 命令行参考（0.12.1 精简 CLI）
+
+> 缓存清理、Java 运行时管理、版本删除、内容中心浏览/安装与已安装内容管理均在图形界面中统一提供；CLI 聚焦启动、版本安装/校验、微软账户认证、崩溃诊断与只读更新检查。
+
+```powershell
+# 版本号与只读更新检查
+py .\launcher.py --version
+py .\launcher.py --check-update
+
+# 远程版本与安装（支持 vanilla / fabric / forge / neoforge / quilt）
+py .\launcher.py --list-remote --source bmclapi --remote-type release
+py .\launcher.py --game-dir "D:\game\.minecraft" --install 1.20.1 --source bmclapi --threads 8 --segments 4
+py .\launcher.py --game-dir "D:\game\.minecraft" --install 1.20.1 --loader fabric --loader-version 0.16.9 --source bmclapi
+py .\launcher.py --game-dir "D:\game\.minecraft" --install 1.20.1 --loader forge --loader-version 47.4.0 --source bmclapi
+py .\launcher.py --game-dir "D:\game\.minecraft" --install 1.20.1 --loader neoforge --loader-version 47.1.106 --source bmclapi
+py .\launcher.py --game-dir "D:\game\.minecraft" --install 1.21.11 --loader neoforge --loader-version 21.11.48 --source bmclapi
+py .\launcher.py --game-dir "D:\game\.minecraft" --install 1.20.1 --loader quilt --loader-version 0.27.0 --source bmclapi
+
+# 完整性校验与本地版本查询
+py .\launcher.py --game-dir "D:\game\.minecraft" --verify 1.20.1 --source bmclapi
+py .\launcher.py --game-dir "D:\game\.minecraft" --verify 1.20.1 --fast
+py .\launcher.py --game-dir "D:\game\.minecraft" --list-versions --details
+
+# 启动诊断与按版本配置覆盖（--dry-run 只打印启动计划）
+py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --profile-show
+py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 `
+  --username Steve --offline --jvm-args "-XX:+UseG1GC" `
+  --width 1280 --height 720 --fullscreen `
+  --quick-play-server "play.example.com:25565" --dry-run
+
+# 微软账户设备代码登录（需自备已获批 Azure client ID）
+py .\launcher.py --login-microsoft --ms-client-id "<client-id>"
+py .\launcher.py --account-info
+py .\launcher.py --logout-microsoft
+
+# 崩溃诊断与脱敏 ZIP 导出
+py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 --diagnose-crash
+py .\launcher.py --crash-log "D:\game\.minecraft\crash-reports\crash-latest.txt" --diagnose-crash
+py .\launcher.py --game-dir "D:\game\.minecraft" --game-version 1.20.1 `
+  --diagnose-crash --export-diagnostics "D:\tmp\mc-diagnostics.zip"
+```
+
+### 9.3 从源码运行、测试与打包
+
+需要 Python 3.10+（开发/打包基线为 Python 3.13）和 Tkinter；GUI 依赖固定于 `requirements.txt`，`mc_launcher/core/` 与 CLI 保持 100% 纯标准库：
+
+```powershell
+# 安装 GUI 依赖并运行
+py -m pip install -r requirements.txt
+py .\launcher.py
+
+# 本地完整 CI（unittest + compileall + ruff check + preflight.ps1）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
+
+# 手工联网集成检查（会真实下载到目标目录）
+py .\tests\manual_download_check.py install --game-dir "F:\tmp\mc" --version 1.6.4 --source bmclapi
+py .\tests\manual_download_check.py repair  --game-dir "F:\tmp\mc" --version 1.6.4
+py .\tests\manual_download_check.py resume  --game-dir "F:\tmp\mc" --version 26.3 --cancel-mb 20
+py .\tests\manual_download_check.py verify  --game-dir "D:\game\.minecraft" --version 1.20.1
+
+# 打包便携版 onedir 与 release zip
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+GitHub Actions：`.github/workflows/ci.yml` 在 Windows runner 上执行 Python 3.11/3.13 单元测试、`compileall`、`ruff check`、`scripts/preflight.ps1` 与 PyInstaller `build.ps1 -NoZip` 构建；`.github/workflows/release.yml` 在推送 `v*` Tag 时自动执行全门禁打包、生成 `SHA256SUMS.txt` 并创建 Draft Release。
+
+### 9.4 本机数据路径与已知技术边界
+
+- **本机数据路径**：
+  - 配置与偏好：`%APPDATA%\MinecraftLauncher\config.json`（含公开 client ID、CurseForge Key、主题与更新偏好，不含微软令牌）
+  - 微软刷新令牌：`%APPDATA%\MinecraftLauncher\account.dat`（Windows DPAPI 当前用户加密）
+  - 下载队列状态：`%APPDATA%\MinecraftLauncher\queue.json`（纯 JSON 任务规格，不含令牌与 API Key）
+  - 缓存：`%APPDATA%\MinecraftLauncher\cache\<源>\`、`cache\content\`、`cache\icons\`、`cache\update_check.json`
+  - 加载器安装器与临时 natives：`%LOCALAPPDATA%\MinecraftLauncher\installers\`、`natives\mc-launcher-natives-*`
+  - 游戏目录内记录：`versions/<版本>/.mc-launcher-files.json`、`.mc-launcher-profile.json`、`.mc-launcher-modpack.json`、`<游戏目录>\.mc-launcher-content.json`、`runtime\<组件>\.mc-launcher-runtime.json`
+- **已知技术边界**：
+  - 仅在 Windows 10/11 64 位实测；Java 运行时下载当前仅用 `raw`（未启用 `lzma`）；`jre-legacy` 为旧版 Java 8u51。
+  - CurseForge API 与 `manifest.json` 本地导入已完整实现并通过离线 fixture 覆盖，因缺少真实 API Key 尚未做完整实网验收；`downloadUrl=null` 或缺少 SHA-1 时拒绝自动下载。
+  - 下载队列持久化仅单实例生效，不跨多进程共享，不保留已结束历史；Forge/NeoForge 安装器执行阶段本身不可暂停。
+  - 内容搜索结果不落盘（标签缓存 6 小时）；依赖仅展示不自动递归下载；数据包仅安装到含 `level.dat` 的已有世界。
