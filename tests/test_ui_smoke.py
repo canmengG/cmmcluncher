@@ -316,7 +316,7 @@ class LauncherUiSmokeTests(unittest.TestCase):
         self.assertIs(content_facade.ContentTab, content_facade.ContentPage)
 
         repo_root = Path(__file__).resolve().parent.parent
-        targets = list((repo_root / "mc_launcher" / "core").glob("*.py")) + [
+        targets = list((repo_root / "mc_launcher" / "core").rglob("*.py")) + [
             repo_root / "mc_launcher" / "launcher.py"
         ]
         for file_path in targets:
