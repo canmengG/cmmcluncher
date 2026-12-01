@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 import tkinter.font as tkfont
 from pathlib import Path
@@ -574,3 +575,9 @@ class IntStepper(ctk.CTkFrame):
             self._entry.configure(state=state)
         if kwargs:
             super().configure(require_redraw=require_redraw, **kwargs)
+
+
+def resource_path(relative: str) -> Path:
+    """Resolve an asset path under the source checkout or PyInstaller bundle."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent.parent))
+    return base / relative
