@@ -300,7 +300,6 @@ class LauncherApp(
                 )
             ).strip(),
             "account_type": "microsoft" if self._ms_account is not None else "offline",
-            "curseforge_api_key": str(self._config.get("curseforge_api_key", "")),
             "content_type": (
                 self.content_page.type_var.get()
                 if hasattr(self, "content_page")

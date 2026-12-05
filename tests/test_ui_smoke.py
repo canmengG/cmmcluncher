@@ -29,7 +29,6 @@ from mc_launcher.core.version import list_versions
 from mc_launcher.ui.dialogs import (
     CacheDialog,
     CrashDiagnosticsDialog,
-    CurseForgeKeyDialog,
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
     UpdateDialog,
@@ -247,13 +246,13 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     self.assertFalse(hasattr(app, "segments_spin"))
                     self.assertFalse(hasattr(app, "dl_source_hint_label"))
                     self.assertFalse(hasattr(app.content_page, "hint_var"))
+                    self.assertFalse(hasattr(app.content_page, "key_button"))
 
                     for dlg in (
                         VersionManagerDialog(app),
                         CacheDialog(app),
                         JavaRuntimeDialog(app),
                         MicrosoftLoginDialog(app, initial_client_id="00000000-0000-0000-0000-000000000000"),
-                        CurseForgeKeyDialog(app, current="", font_family=app._font_family),
                     ):
                         app.update()
                         self.assertTrue(dlg.winfo_exists())

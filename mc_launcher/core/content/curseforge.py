@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from ..cf_key import resolve_curseforge_api_key
 from ..errors import VersionError
 from ..net import CURSEFORGE_API_HOSTS, DownloadError, HttpClient, validate_url
 from ..safety import safe_component
@@ -58,7 +59,7 @@ class CurseForgeSource(ContentSource):
 
     def __init__(
         self,
-        api_key: str = "",
+        api_key: str | None = None,
         *,
         client: HttpClient | None = None,
         cache_root: Path | None = None,
@@ -66,7 +67,8 @@ class CurseForgeSource(ContentSource):
         timeout: float = 20.0,
         segments: int = 4,
     ) -> None:
-        self.api_key = (api_key or "").strip()
+        resolved = resolve_curseforge_api_key() if api_key is None else (api_key or "")
+        self.api_key = resolved.strip()
         self._log = logger or (lambda _message: None)
         self.client = client or HttpClient(
             CURSEFORGE_API_HOSTS,
@@ -83,10 +85,9 @@ class CurseForgeSource(ContentSource):
 
     def missing_key_message(self) -> str:
         return (
-            "CurseForge 需要 API Key。\n"
-            "请到 https://console.curseforge.com/ 申请 Key，"
-            "然后在“内容 / 资源”页点击“CurseForge Key…”保存到本机配置。\n"
-            "Key 只保存在本机 config.json，不会写入日志或发布包。"
+            "当前构建未内置 CurseForge API Key。\n"
+            "请使用官方发布的便携版程序，或在源码运行环境下通过环境变量 "
+            "MC_LAUNCHER_CF_API_KEY / .env.local 配置；也可直接使用 Modrinth。"
         )
 
     def _require_key(self) -> None:

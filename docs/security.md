@@ -18,7 +18,7 @@
 
 - **微软正版登录（设备代码流程）**：登录全程通过官方 `https://www.microsoft.com/link` 在浏览器完成，启动器不接触也不保存账号密码。首次使用需填入自备并已通过 [Mojang 官方应用审核](https://help.minecraft.net/hc/en-us/articles/16254801392141-Java-Edition-Game-Service-API-Review-or-Application-Process) 的公开客户端 Application (client) ID（`<client-id>`）。
 - **令牌加密与自动清理**：微软刷新令牌使用 **Windows DPAPI** 按当前系统用户加密保存于 `%APPDATA%\MinecraftLauncher\account.dat`（DPAPI 不可用时仅保留内存会话，绝不落明文）；点击「退出登录」会立即删除令牌文件；启动日志中的 `--accessToken` 会自动替换为 `<redacted>`。
-- **CurseForge API Key 与队列文件**：CurseForge Key 仅存于本机 `config.json`，不写入日志、不随发布包分发；下载队列持久化文件 `queue.json` 仅保存纯 JSON 任务规格，不含任何微软令牌或 API Key，且重启后统一以暂停态恢复并重新执行安全校验。
+- **CurseForge API Key 与队列文件**：官方发布包中的 CurseForge API Key 在构建期以随机掩码混淆注入且绝不提交公开源码，请求头 `x-api-key` 严格锁定 `api.curseforge.com` 并在跨主机重定向时自动剥离，不写入日志或 `config.json`；下载队列持久化文件 `queue.json` 仅保存纯 JSON 任务规格，不含任何微软令牌或 API Key，且重启后统一以暂停态恢复并重新执行安全校验。
 - **崩溃诊断包自动脱敏**：通过「崩溃诊断…」导出诊断 `.zip` 时，启动器会自动剥离日志中的访问令牌、UUID、API Key、本机系统用户名、玩家名与服务器连接 IP。
 
 ## 4. 用户确认与执行边界

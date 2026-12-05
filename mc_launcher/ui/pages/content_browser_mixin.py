@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 
+from ...core.cf_key import resolve_curseforge_api_key
 from ...core.content import (
     ContentError,
     ContentProject,
@@ -33,7 +34,6 @@ from ...core.net import (
 )
 from ...core.paths import normalize_game_root, version_game_dir
 from ...core.version import base_game_version
-from ..dialogs.cf_key import CurseForgeKeyDialog
 from ..icon_loader import _TYPE_LETTERS
 from ..theme import (
     ACCENT,
@@ -304,7 +304,7 @@ class ContentBrowserMixin:
 
     def _source(self):
         source_id = self._source_id()
-        key = str(self.app._config.get("curseforge_api_key", "")).strip()
+        key = resolve_curseforge_api_key() if source_id == SOURCE_CURSEFORGE else ""
         cache_key = (source_id, key)
         if cache_key not in self._sources:
             try:
@@ -322,9 +322,7 @@ class ContentBrowserMixin:
         source_id = self._source_id()
         if source_id in self._tags_loaded or source_id in self._tags_loading:
             return
-        if source_id == SOURCE_CURSEFORGE and not str(
-            self.app._config.get("curseforge_api_key", "")
-        ).strip():
+        if source_id == SOURCE_CURSEFORGE and not resolve_curseforge_api_key():
             return
         try:
             source = self._source()
@@ -366,9 +364,7 @@ class ContentBrowserMixin:
         key = (source_id, content_type)
         if key in self._category_loaded or key in self._category_loading:
             return
-        if source_id == SOURCE_CURSEFORGE and not str(
-            self.app._config.get("curseforge_api_key", "")
-        ).strip():
+        if source_id == SOURCE_CURSEFORGE and not resolve_curseforge_api_key():
             return
         try:
             source = self._source()
@@ -404,38 +400,6 @@ class ContentBrowserMixin:
         self._category_loading.discard(key)
         self._log(f"分类列表加载失败：{message}", "warning")
 
-    def _configure_key(self) -> None:
-        current = str(self.app._config.get("curseforge_api_key", ""))
-        dialog = CurseForgeKeyDialog(self, current, font_family=self.font)
-        try:
-            self.wait_window(dialog)
-        except tk.TclError:
-            return
-        if dialog.result is None:
-            return
-        self.app._config["curseforge_api_key"] = dialog.result
-        try:
-            self.app._save_config()
-        except Exception:
-            pass
-        self._sources = {
-            key: value for key, value in self._sources.items() if key[0] != SOURCE_CURSEFORGE
-        }
-        self._tags_loaded.discard(SOURCE_CURSEFORGE)
-        self._tags_loading.discard(SOURCE_CURSEFORGE)
-        self._category_loaded = {
-            key for key in self._category_loaded if key[0] != SOURCE_CURSEFORGE
-        }
-        self._category_loading = {
-            key for key in self._category_loading if key[0] != SOURCE_CURSEFORGE
-        }
-        if dialog.result:
-            self._log("CurseForge API Key 已保存到本机配置。", "success")
-        else:
-            self._log("已清空 CurseForge API Key。", "warning")
-        self._ensure_tags()
-        self._ensure_categories()
-
     # ------------------------------------------------------------------
     # Search
     # ------------------------------------------------------------------
@@ -445,16 +409,15 @@ class ContentBrowserMixin:
         if self._closed or self._busy:
             return
         source_id = self._source_id()
-        key = str(self.app._config.get("curseforge_api_key", "")).strip()
-        if source_id == SOURCE_CURSEFORGE and not key:
-            self._status_label_update("CurseForge 需要 API Key", YELLOW)
-            if messagebox.askyesno(
-                "需要 CurseForge API Key",
-                "CurseForge 需要 API Key 才能搜索和下载。\n"
-                "是否现在配置？不配置时仍可使用 Modrinth。",
+        if source_id == SOURCE_CURSEFORGE and not resolve_curseforge_api_key():
+            self._status_label_update("当前构建未内置 CurseForge API Key", YELLOW)
+            messagebox.showinfo(
+                "CurseForge 暂不可用",
+                "当前构建未内置 CurseForge API Key。\n"
+                "请使用官方发布的便携版程序，或在源码运行环境下通过 .env.local / "
+                "MC_LAUNCHER_CF_API_KEY 配置；也可直接切换使用 Modrinth。",
                 parent=self,
-            ):
-                self._configure_key()
+            )
             return
         try:
             source = self._source()

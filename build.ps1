@@ -30,19 +30,35 @@ Write-Host "Version: $Version" -ForegroundColor Cyan
 Write-Host "Python: $PythonExe" -ForegroundColor Cyan
 
 Write-Host "Building MinecraftLauncher.exe ..." -ForegroundColor Cyan
-& $PythonExe -m PyInstaller `
-    --noconfirm `
-    --clean `
-    --onedir `
-    --windowed `
-    --name MinecraftLauncher `
-    --icon $Icon `
-    --add-data "$Assets;assets" `
-    --collect-data customtkinter `
-    $Entry
+$CfBuiltin = Join-Path $Root "mc_launcher\core\_cf_builtin.py"
+try {
+    & $PythonExe -m mc_launcher.core.cf_key --emit-builtin
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to prepare build-time CurseForge key module"
+    }
 
-if ($LASTEXITCODE -ne 0) {
-    throw "PyInstaller failed with exit code $LASTEXITCODE"
+    $PyInstallerArgs = @(
+        "-m", "PyInstaller",
+        "--noconfirm",
+        "--clean",
+        "--onedir",
+        "--windowed",
+        "--name", "MinecraftLauncher",
+        "--icon", $Icon,
+        "--add-data", "$Assets;assets",
+        "--collect-data", "customtkinter"
+    )
+    if (Test-Path $CfBuiltin) {
+        $PyInstallerArgs += @("--hidden-import", "mc_launcher.core._cf_builtin")
+    }
+    $PyInstallerArgs += $Entry
+
+    & $PythonExe @PyInstallerArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "PyInstaller failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    & $PythonExe -m mc_launcher.core.cf_key --clean-builtin
 }
 
 $AppDir = Join-Path $Root "dist\MinecraftLauncher"

@@ -1,7 +1,6 @@
 """Modal dialogs for Minecraft Launcher UI."""
 
 from .cache_dialog import CacheDialog
-from .cf_key import CurseForgeKeyDialog
 from .crash_dialog import CrashDiagnosticsDialog
 from .java_runtime import JavaRuntimeDialog
 from .ms_login import MicrosoftLoginDialog
@@ -12,7 +11,6 @@ from .version_profile import VersionProfileDialog
 __all__ = [
     "CacheDialog",
     "CrashDiagnosticsDialog",
-    "CurseForgeKeyDialog",
     "JavaRuntimeDialog",
     "MicrosoftLoginDialog",
     "UpdateDialog",

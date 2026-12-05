@@ -6,6 +6,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 
+from ...core.cf_key import resolve_curseforge_api_key
 from ...core.content import install_content, read_mrpack
 from ...core.loaders import (
     install_selected,
@@ -265,7 +266,7 @@ class QueueControllerMixin:
                         data["segments"],
                         lambda message: context.log(message, "muted"),
                     )
-                    cf_key = str(self._config.get("curseforge_api_key", "")).strip()
+                    cf_key = resolve_curseforge_api_key()
                     outcome = install_instance(
                         plan_to_run,
                         confirmed=True,

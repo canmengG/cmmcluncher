@@ -13,3 +13,5 @@ forge-installer.jar.log
 debug.log
 version_manifest_v2.json
 HANDOFF.local.md
+.env.local
+mc_launcher/core/_cf_builtin.py

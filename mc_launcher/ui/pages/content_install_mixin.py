@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
+from ...core.cf_key import resolve_curseforge_api_key
 from ...core.content import (
     build_content_plan,
     content_instance_name,
@@ -210,10 +211,10 @@ class ContentInstallMixin:
         self._set_busy(False)
         detail = format_instance_plan(plan)
         if plan.index.format == "curseforge" and plan.index.curseforge_files:
-            cf_key = str(self.app._config.get("curseforge_api_key", "")).strip()
+            cf_key = resolve_curseforge_api_key()
             if not cf_key:
                 detail += (
-                    "\n\n提示：当前未配置 CurseForge API Key，将先安装游戏/加载器并解压 overrides，"
+                    "\n\n提示：当前构建未内置 CurseForge API Key，将先安装游戏/加载器并解压 overrides，"
                     "同时在实例目录生成 curseforge-manual-downloads.txt 手动下载清单。"
                 )
         if not dependencies.launchable and dependencies.reason:

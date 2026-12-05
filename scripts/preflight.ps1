@@ -56,7 +56,7 @@ $trackedFiles = git ls-files
 if ($LASTEXITCODE -ne 0) {
     throw "git ls-files failed"
 }
-$forbiddenTracked = '(^|/)(account\.dat|HANDOFF\.local\.md|DSH-HANDOFF\.local\.md|config\.json)$|\.log$'
+$forbiddenTracked = '(^|/)(account\.dat|HANDOFF\.local\.md|DSH-HANDOFF\.local\.md|config\.json|\.env\.local|_cf_builtin\.py)$|\.log$'
 foreach ($rel in $trackedFiles) {
     if ($rel -match $forbiddenTracked) {
         Fail-Check "Forbidden local/secret file is tracked by git: $rel"
@@ -82,6 +82,7 @@ if (Test-Path $docsDir) {
         $scanTargets.Add($file.FullName)
     }
 }
+$cfKeyPattern = '\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}'
 foreach ($target in $scanTargets) {
     $guidMatches = Select-String -Path $target -Pattern $guidPattern -AllMatches
     foreach ($gm in $guidMatches) {
@@ -90,6 +91,10 @@ foreach ($target in $scanTargets) {
                 Fail-Check "Potential unredacted GUID ($($m.Value)) in ${target}:$($gm.LineNumber)"
             }
         }
+    }
+    $cfMatches = Select-String -Path $target -Pattern $cfKeyPattern -AllMatches
+    foreach ($cm in $cfMatches) {
+        Fail-Check "Potential CurseForge API key leak in ${target}:$($cm.LineNumber)"
     }
 }
 

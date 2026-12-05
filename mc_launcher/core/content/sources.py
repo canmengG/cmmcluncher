@@ -540,7 +540,7 @@ class ModrinthSource(ContentSource):
 def get_content_source(
     source_id: str = SOURCE_MODRINTH,
     *,
-    api_key: str = "",
+    api_key: str | None = None,
     client: HttpClient | None = None,
     cache_root: Path | None = None,
     logger: Callable[[str], None] | None = None,

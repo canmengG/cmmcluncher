@@ -15,6 +15,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from ...core.auth import validate_username
+from ...core.cf_key import resolve_curseforge_api_key
 from ...core.diagnostics import (
     CrashReport,
     diagnose_crash,
@@ -789,6 +790,9 @@ class LaunchControllerMixin:
             val = str(self._config.get(key, "") or "").strip()
             if val:
                 secrets.append(val)
+        builtin_cf_key = resolve_curseforge_api_key()
+        if builtin_cf_key:
+            secrets.append(builtin_cf_key)
         env_user = os.environ.get("USERNAME", "").strip()
         if env_user:
             secrets.append(env_user)

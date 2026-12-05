@@ -161,10 +161,6 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
             font=ctk.CTkFont(family=self.font, size=12, weight="bold"),
         )
         self.mode_switch.grid(row=0, column=0, sticky="w")
-        self.key_button = make_button(
-            mode_bar, "CurseForge Key…", self._configure_key, font_family=self.font, width=130
-        )
-        self.key_button.grid(row=0, column=1, sticky="e")
 
         self.content_stack = ctk.CTkFrame(self, fg_color="transparent")
         self.content_stack.grid(row=1, column=0, sticky="nsew")

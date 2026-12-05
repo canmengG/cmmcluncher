@@ -788,7 +788,7 @@ class CurseForgeTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_requires_key(self) -> None:
-        source = CurseForgeSource(client=self.client, cache_root=self.cache)
+        source = CurseForgeSource(api_key="", client=self.client, cache_root=self.cache)
         self.assertFalse(source.enabled())
         with self.assertRaises(ContentError) as context:
             source.search("jei", "mod")

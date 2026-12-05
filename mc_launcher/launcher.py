@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import APP_VERSION
+from .core.cf_key import resolve_curseforge_api_key
 from .core.diagnostics import (
     diagnose_crash,
     export_diagnostic_bundle,
@@ -620,12 +621,11 @@ def _diagnostics_cli(args: argparse.Namespace) -> int:
         secrets = [
             str(item)
             for item in (
-                os.environ.get("CURSEFORGE_API_KEY", ""),
+                resolve_curseforge_api_key(),
                 os.environ.get("MC_LAUNCHER_MS_CLIENT_ID", ""),
                 os.environ.get("USERNAME", ""),
                 cfg.get("ms_client_id", ""),
                 cfg.get("curseforge_api_key", ""),
-                getattr(args, "curseforge_key", None) or "",
                 getattr(args, "ms_client_id", None) or "",
             )
             if isinstance(item, str) and item.strip()

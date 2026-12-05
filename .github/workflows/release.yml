@@ -55,6 +55,8 @@ jobs:
           .\scripts\preflight.ps1 -Python python
 
       - name: Build onedir and release zip
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         shell: pwsh
         run: .\build.ps1 -Python python
 

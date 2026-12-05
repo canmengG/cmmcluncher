@@ -11,6 +11,7 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from ...core.cf_key import resolve_curseforge_api_key
 from ...core.content import ContentError, list_worlds, validate_world_dir
 from ...core.installed import (
     InstalledItem,
@@ -534,7 +535,7 @@ class InstalledContentPanel(ctk.CTkFrame):
             return
 
         game_version, loader = self._effective_game_version_and_loader()
-        cf_key = str(self.app._config.get("curseforge_api_key", "")).strip()
+        cf_key = resolve_curseforge_api_key()
         items = list(self._items)
         self._busy = True
         self._gen += 1
