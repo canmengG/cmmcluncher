@@ -63,14 +63,6 @@ class QueuePage(ctk.CTkFrame):
             size=12,
             text_color=MUTED,
         ).grid(row=0, column=1, sticky="e")
-        make_label(
-            header_inner,
-            "队列按顺序执行；同一游戏目录的下载共享文件锁。未完成任务会在退出时保存，重启后以暂停状态恢复。",
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-            anchor="w",
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         list_card = make_card(self)
         list_card.grid(row=1, column=0, sticky="nsew", pady=(10, 0))

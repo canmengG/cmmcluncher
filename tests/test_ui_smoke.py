@@ -235,6 +235,19 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     app._load_game_dir(mc_root)
                     app.update()
 
+                    # Unified multithread download setting (1-16, default 8) & UI cleanup assertions
+                    self.assertEqual(app._threads_value(), 8)
+                    self.assertEqual(app._segments_value(), 4)
+                    app.threads_var.set("1")
+                    self.assertEqual((app._threads_value(), app._segments_value()), (1, 0))
+                    app.threads_var.set("3")
+                    self.assertEqual((app._threads_value(), app._segments_value()), (3, 3))
+                    app.threads_var.set("20")
+                    self.assertEqual((app._threads_value(), app._segments_value()), (16, 4))
+                    self.assertFalse(hasattr(app, "segments_spin"))
+                    self.assertFalse(hasattr(app, "dl_source_hint_label"))
+                    self.assertFalse(hasattr(app.content_page, "hint_var"))
+
                     for dlg in (
                         VersionManagerDialog(app),
                         CacheDialog(app),
@@ -244,6 +257,8 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     ):
                         app.update()
                         self.assertTrue(dlg.winfo_exists())
+                        if isinstance(dlg, JavaRuntimeDialog):
+                            self.assertFalse(hasattr(dlg, "consent_check"))
                         if isinstance(dlg, CacheDialog):
                             self.assertEqual(len(dlg.tree.get_children()), len(CATEGORY_ORDER))
                             self.assertIn("icons", dlg.tree.get_children())

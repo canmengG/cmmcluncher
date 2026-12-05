@@ -388,11 +388,9 @@ class LauncherApp(
         self.deep_verify_var = tk.BooleanVar(
             value=bool(self._config.get("deep_verify", True))
         )
-        self.dl_source_hint_var = tk.StringVar(value="")
         self.dl_version_hint_var = tk.StringVar(value="")
         self.dl_loader_hint_var = tk.StringVar(value="")
-        self.threads_var = tk.StringVar(value=str(self._config.get("threads", 6)))
-        self.segments_var = tk.StringVar(value=str(self._config.get("segments", 4)))
+        self.threads_var = tk.StringVar(value=str(self._config.get("threads", 8)))
 
         self.appearance_var = tk.StringVar(
             value=APPEARANCE_LABELS[self.appearance_mode]
@@ -449,7 +447,6 @@ class LauncherApp(
 
         self._build_log_drawer(self.workspace)
         self._apply_account_state()
-        self._update_dl_source_hint()
         self.show_page("launch")
 
     def _build_sidebar(self, sidebar: ctk.CTkFrame) -> None:
@@ -494,7 +491,7 @@ class LauncherApp(
         ).pack(anchor="w")
         make_label(
             title_col,
-            f"LOCAL · v{APP_VERSION}",
+            f"v{APP_VERSION}",
             font_family=self._font_family,
             size=10,
             text_color=MUTED,
@@ -600,15 +597,7 @@ class LauncherApp(
             height=28,
             font_size=11,
         )
-        self.update_button.pack(fill="x", pady=(0, 8))
-
-        make_label(
-            bottom,
-            "SHA-1 · 主机白名单",
-            font_family=self._font_family,
-            size=10,
-            text_color=SUBTLE,
-        ).pack(anchor="w")
+        self.update_button.pack(fill="x")
 
     def _build_log_drawer(self, parent: ctk.CTkFrame) -> None:
         self.log_drawer = make_card(parent)

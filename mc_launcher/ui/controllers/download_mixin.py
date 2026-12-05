@@ -35,7 +35,6 @@ from ...core.manifest import (
 )
 from ...core.mirrors import (
     source_by_label,
-    source_labels,
 )
 from ...core.models import (
     GameRoot,
@@ -91,25 +90,12 @@ class DownloadControllerMixin:
         try:
             value = int(str(self.threads_var.get()).strip())
         except (TypeError, ValueError):
-            value = 6
-        return max(1, min(12, value))
+            value = 8
+        return max(1, min(16, value))
 
     def _segments_value(self) -> int:
-        try:
-            value = int(str(self.segments_var.get()).strip())
-        except (TypeError, ValueError):
-            value = 4
-        return max(0, min(16, value))
-
-
-
-    def _update_dl_source_hint(self) -> None:
-        if not hasattr(self, "dl_source_combo"):
-            return
-        source = source_by_label(self.dl_source_var.get())
-        self.dl_source_hint_var.set(f"当前源：{source.description}")
-        values = [label for _id, label in source_labels()] or [""]
-        self.dl_source_combo.configure(values=values)
+        threads = self._threads_value()
+        return 0 if threads <= 1 else min(4, threads)
 
     def _dl_set_root(self, root: GameRoot | None = None) -> GameRoot | None:
         if root is None:
@@ -152,7 +138,6 @@ class DownloadControllerMixin:
             self._dl_refresh_tree()
 
     def _dl_on_source_change(self, _event=None) -> None:
-        self._update_dl_source_hint()
         self._dl_load_remote()
 
     def _dl_load_remote(self) -> None:
@@ -533,7 +518,6 @@ class DownloadControllerMixin:
             self.dl_install_button,
             self.cache_button,
             self.threads_spin,
-            self.segments_spin,
             self.manage_versions_button,
         ):
             widget.configure(state=state)

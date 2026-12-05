@@ -129,8 +129,7 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
         self.size_var = tk.StringVar(value="选择组件后显示文件数与下载量")
         self.path_hint_var = tk.StringVar(value="")
         self.status_var = tk.StringVar(value="准备获取 Mojang Java 运行时清单…")
-        self.progress_var = tk.StringVar(value="只有勾选确认并点击下载后才会联网。")
-        self.consent_var = tk.BooleanVar(value=False)
+        self.progress_var = tk.StringVar(value="选择组件后点击下载，确认后才会联网。")
         self.use_after_var = tk.BooleanVar(value=True)
 
     def _build(self) -> None:
@@ -307,16 +306,6 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
         consent_body = ctk.CTkFrame(consent_card, fg_color="transparent")
         consent_body.pack(fill="x", padx=14, pady=10)
         consent_body.grid_columnconfigure(0, weight=1)
-        self.consent_check = make_checkbox(
-            consent_body,
-            "请选择组件并等待组件信息加载完成",
-            self.consent_var,
-            command=self._on_consent_toggle,
-            font_family=self._font,
-            font_size=12,
-        )
-        self.consent_check.configure(state="disabled")
-        self.consent_check.grid(row=0, column=0, columnspan=2, sticky="w")
 
         make_label(
             consent_body,
@@ -327,9 +316,9 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
             justify="left",
             anchor="w",
             wraplength=760,
-        ).grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ).grid(row=0, column=0, sticky="w")
         action_row = ctk.CTkFrame(consent_body, fg_color="transparent")
-        action_row.grid(row=1, column=1, sticky="e", pady=(6, 0))
+        action_row.grid(row=0, column=1, sticky="e")
         self.verify_button = make_button(
             action_row, "校验选中安装", self._verify_selected, font_family=self._font, width=112
         )
@@ -352,7 +341,7 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
             font_size=11,
             text_color=MUTED,
         )
-        self.use_after_check.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.use_after_check.grid(row=1, column=0, sticky="w", pady=(6, 0))
 
         progress_row = ctk.CTkFrame(outer, fg_color="transparent")
         progress_row.grid(row=7, column=0, sticky="ew", pady=(8, 0))
@@ -630,7 +619,6 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
     def _select_component(self, component: JavaRuntimeComponent) -> None:
         self._selected = component
         self._manifest = None
-        self.consent_var.set(False)
         self.size_var.set("正在获取组件文件清单…")
         self._set_status(f"正在读取 {component.id} 的文件清单…", BLUE)
         self._update_consent(reset=True)
@@ -786,42 +774,21 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
         self._selected = None
         self._manifest = None
         self.tree.delete(*self.tree.get_children())
-        self.consent_var.set(False)
         self._append_log(f"已切换下载源：{self.source_var.get()}", "muted")
         self._load_catalog()
 
-    def _on_consent_toggle(self) -> None:
-        self.download_button.configure(
-            state=(
-                "normal"
-                if self.consent_var.get()
-                and self._manifest is not None
-                and self._selected is not None
-                and not self._busy
-                else "disabled"
-            )
-        )
-
     def _update_consent(self, *, reset: bool) -> None:
-        if reset:
-            self.consent_var.set(False)
+        del reset
         if self._busy:
-            self.consent_check.configure(state="disabled")
             self.download_button.configure(state="disabled")
+            self.verify_button.configure(state="disabled")
             return
         if self._selected is None or self._manifest is None:
-            self.consent_check.configure(
-                state="disabled",
-                text="请选择组件，并等待组件文件清单加载完成",
-            )
             self.download_button.configure(state="disabled")
             self.verify_button.configure(state="disabled")
             return
         root, error = self._effective_root()
         if error or root is None:
-            self.consent_check.configure(
-                state="disabled", text=f"安装位置不可用：{error}"
-            )
             self.download_button.configure(state="disabled")
             self.verify_button.configure(state="disabled")
             return
@@ -829,20 +796,10 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
         installed = find_installed_runtime(root, component.id)
         if installed is not None:
             self._installed[component.id] = installed
-        action = "校验并补齐" if installed is not None else "下载并安装"
         target = root / component.id
-        self.consent_check.configure(
-            state="normal",
-            text=(
-                f"我确认{action} Java {component.java_major or '?'} "
-                f"{component.version}（{component.id}，"
-                f"{self._manifest.file_count} 个文件，约 "
-                f"{human_size(self._manifest.total_bytes)}）到：{target}"
-            ),
-        )
         self.download_button.configure(
             text="校验并补齐" if installed is not None else "开始下载并安装",
-            state="normal" if self.consent_var.get() else "disabled",
+            state="normal",
         )
         self.verify_button.configure(
             state="normal" if installed is not None else "disabled"
@@ -854,13 +811,6 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
 
     def _start_download(self) -> None:
         if self._busy or self._selected is None or self._manifest is None:
-            return
-        if not self.consent_var.get():
-            messagebox.showinfo(
-                "需要确认",
-                "请先勾选确认框，明确允许下载并写入所选目录。",
-                parent=self,
-            )
             return
         root, error = self._effective_root()
         if error or root is None:
@@ -1244,7 +1194,6 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
             self.tree.state(["disabled"] if busy else ["!disabled"])
         except tk.TclError:
             pass
-        self.consent_check.configure(state="disabled" if busy else "normal")
         self.download_button.configure(state="disabled")
         self.cancel_button.configure(state="normal" if busy else "disabled")
         self.pause_button.configure(state="normal" if busy else "disabled", text="暂停")

@@ -222,7 +222,7 @@ def install_task_spec(
     loader_channel: str = "stable",
     java_path: Path | str | None = None,
     deep: bool = True,
-    workers: int = 6,
+    workers: int = 8,
     segments: int = 4,
 ) -> dict[str, Any]:
     """Create a persistable spec for a game/loader install task."""
@@ -235,7 +235,7 @@ def install_task_spec(
         "loader_channel": str(loader_channel or "stable"),
         "java_path": str(java_path) if java_path else None,
         "deep": bool(deep),
-        "workers": _clamp_int(workers, 1, 12, 6),
+        "workers": _clamp_int(workers, 1, 16, 8),
         "segments": _clamp_int(segments, 0, 8, 4),
     }
 
@@ -278,7 +278,7 @@ def validate_install_spec(spec: dict[str, Any]) -> dict[str, Any]:
         "loader_channel": str(spec.get("loader_channel", "stable") or "stable").strip(),
         "java_path": java_path,
         "deep": bool(spec.get("deep", True)),
-        "workers": _clamp_int(spec.get("workers"), 1, 12, 6),
+        "workers": _clamp_int(spec.get("workers"), 1, 16, 8),
         "segments": _clamp_int(spec.get("segments"), 0, 8, 4),
     }
 
@@ -353,7 +353,7 @@ def modpack_online_task_spec(
     source_id: str,
     java_path: Path | str | None = None,
     deep: bool = True,
-    workers: int = 6,
+    workers: int = 8,
     segments: int = 4,
 ) -> dict[str, Any]:
     """Create a persistable spec for an online modpack install task."""
@@ -363,7 +363,7 @@ def modpack_online_task_spec(
         "source_id": str(source_id or DEFAULT_SOURCE_ID),
         "java_path": str(java_path) if java_path else None,
         "deep": bool(deep),
-        "workers": _clamp_int(workers, 1, 12, 6),
+        "workers": _clamp_int(workers, 1, 16, 8),
         "segments": _clamp_int(segments, 0, 8, 4),
         "project": _serialize_project(project),
         "version": _serialize_version(version),
@@ -408,7 +408,7 @@ def parse_modpack_online_spec(spec: dict[str, Any]) -> dict[str, Any]:
         "source_id": source_id,
         "java_path": Path(java_path) if java_path else None,
         "deep": bool(spec.get("deep", True)),
-        "workers": _clamp_int(spec.get("workers"), 1, 12, 6),
+        "workers": _clamp_int(spec.get("workers"), 1, 16, 8),
         "segments": _clamp_int(spec.get("segments"), 0, 8, 4),
     }
 
@@ -419,7 +419,7 @@ def modpack_archive_task_spec(
     source_id: str,
     java_path: Path | str | None = None,
     deep: bool = True,
-    workers: int = 6,
+    workers: int = 8,
     segments: int = 4,
 ) -> dict[str, Any]:
     """Create a persistable spec for a local modpack archive install task."""
@@ -433,7 +433,7 @@ def modpack_archive_task_spec(
         "source_id": str(source_id or DEFAULT_SOURCE_ID),
         "java_path": str(java_path) if java_path else None,
         "deep": bool(deep),
-        "workers": _clamp_int(workers, 1, 12, 6),
+        "workers": _clamp_int(workers, 1, 16, 8),
         "segments": _clamp_int(segments, 0, 8, 4),
     }
 
@@ -469,7 +469,7 @@ def parse_modpack_archive_spec(spec: dict[str, Any]) -> dict[str, Any]:
         "source_id": source_id,
         "java_path": Path(java_path) if java_path else None,
         "deep": bool(spec.get("deep", True)),
-        "workers": _clamp_int(spec.get("workers"), 1, 12, 6),
+        "workers": _clamp_int(spec.get("workers"), 1, 16, 8),
         "segments": _clamp_int(spec.get("segments"), 0, 8, 4),
     }
 

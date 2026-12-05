@@ -225,7 +225,6 @@ class ContentBrowserMixin:
         self._sync_type_controls()
         self._ensure_tags()
         self._ensure_categories()
-        self._update_hint()
 
     def _on_query_key(self, event) -> None:
         if event.keysym in ("Return", "Escape", "Up", "Down", "Tab"):
@@ -283,12 +282,10 @@ class ContentBrowserMixin:
     def _on_type_change(self, _event=None) -> None:
         self._target_override = None
         self._sync_type_controls()
-        self._update_hint()
         self._ensure_categories()
         self._schedule_search(60)
 
     def _on_source_change(self, _event=None) -> None:
-        self._update_hint()
         self._ensure_tags()
         self._ensure_categories()
         self._schedule_search(60)
@@ -300,26 +297,6 @@ class ContentBrowserMixin:
     def on_tab_shown(self) -> None:
         """Called by the main window when this page becomes visible."""
         self.refresh_context()
-
-    def _update_hint(self) -> None:
-        source_id = self._source_id()
-        content_type = self._type_id()
-        if source_id == SOURCE_CURSEFORGE:
-            key = str(self.app._config.get("curseforge_api_key", "")).strip()
-            if key:
-                source_hint = "CurseForge 已配置 API Key；下载链接可能由作者禁止第三方分发。"
-            else:
-                source_hint = "CurseForge 需要 API Key（本机保存）；不配置时请使用 Modrinth。"
-        else:
-            source_hint = "Modrinth 公共 API，无需 Key；搜索在服务端按类型/版本/加载器筛选。"
-        type_hints = {
-            "mod": "Mod 安装到 mods/；需要与游戏版本和加载器匹配。",
-            "modpack": "整合包安装为隔离版本：自动安装游戏 + 加载器，也可从本地 .mrpack/CurseForge ZIP 安装。",
-            "datapack": "数据包安装到所选世界的 datapacks/；请先选择包含 level.dat 的世界。",
-            "resourcepack": "资源包安装到 resourcepacks/。",
-            "shader": "光影包安装到 shaderpacks/（通常还需要 Iris/OptiFine）。",
-        }
-        self.hint_var.set(f"{source_hint}  {type_hints.get(content_type, '')}")
 
     # ------------------------------------------------------------------
     # Sources, tags, categories
@@ -456,7 +433,6 @@ class ContentBrowserMixin:
             self._log("CurseForge API Key 已保存到本机配置。", "success")
         else:
             self._log("已清空 CurseForge API Key。", "warning")
-        self._update_hint()
         self._ensure_tags()
         self._ensure_categories()
 

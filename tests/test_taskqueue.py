@@ -491,7 +491,7 @@ class TaskQueuePersistenceTests(unittest.TestCase):
         parsed = validate_install_spec(json.loads(json.dumps(spec)))
         self.assertEqual(parsed["version_id"], "1.20.1")
         self.assertEqual(parsed["loader"], "fabric")
-        self.assertEqual(parsed["workers"], 12)
+        self.assertEqual(parsed["workers"], 16)
         self.assertEqual(parsed["segments"], 8)
 
         bad_version = dict(spec, version_id="../evil")

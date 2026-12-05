@@ -70,17 +70,7 @@ class DownloadPage(ctk.CTkFrame):
             command=lambda _v: owner._dl_on_source_change(),
             font_family=self._font,
         )
-        owner.dl_source_combo.grid(row=1, column=1, sticky="ew", pady=3)
-        owner.dl_source_hint_label = make_label(
-            body,
-            textvariable=owner.dl_source_hint_var,
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-        )
-        owner.dl_source_hint_label.grid(
-            row=1, column=2, columnspan=4, sticky="w", padx=(10, 0)
-        )
+        owner.dl_source_combo.grid(row=1, column=1, columnspan=2, sticky="ew", pady=3)
 
         make_label(body, "版本类型", font_family=self._font, size=12).grid(
             row=2, column=0, sticky="w", padx=(0, 10), pady=3
@@ -108,14 +98,6 @@ class DownloadPage(ctk.CTkFrame):
             kind_row, "刷新远程列表", owner._dl_load_remote, font_family=self._font, width=116
         )
         owner.dl_refresh_button.pack(side="right")
-
-        make_label(
-            body,
-            "仅 HTTPS · 主机允许列表 · SHA-1 校验 · 失败自动回退官方源",
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-        ).grid(row=3, column=1, columnspan=5, sticky="w", pady=(2, 0))
 
         # Middle remote version list card
         tree_card = make_card(self)
@@ -229,37 +211,20 @@ class DownloadPage(ctk.CTkFrame):
 
         perf_row = ctk.CTkFrame(options_body, fg_color="transparent")
         perf_row.grid(row=2, column=0, columnspan=6, sticky="ew", pady=(8, 0))
-        make_label(perf_row, "文件并发", font_family=self._font, size=12).pack(side="left")
+        make_label(perf_row, "多线程下载", font_family=self._font, size=12).pack(side="left")
         owner.threads_spin = IntStepper(
             perf_row,
             owner.threads_var,
             from_=1,
-            to=12,
+            to=16,
             entry_width=44,
             font_family=self._font,
         )
-        owner.threads_spin.pack(side="left", padx=(6, 12))
-        make_label(perf_row, "大文件分段", font_family=self._font, size=12).pack(side="left")
-        owner.segments_spin = IntStepper(
-            perf_row,
-            owner.segments_var,
-            from_=0,
-            to=8,
-            entry_width=44,
-            font_family=self._font,
-        )
-        owner.segments_spin.pack(side="left", padx=(6, 8))
+        owner.threads_spin.pack(side="left", padx=(8, 12))
         owner.cache_button = make_button(
             perf_row, "缓存清理…", owner._open_cache_dialog, font_family=self._font, width=92
         )
         owner.cache_button.pack(side="right")
-        make_label(
-            perf_row,
-            "≥8 MB 启用分段（0/1 关闭）",
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-        ).pack(side="left")
 
         # Bottom action bar + progress
         action_card = make_card(self)

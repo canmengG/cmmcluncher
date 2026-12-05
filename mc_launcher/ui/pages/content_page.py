@@ -118,9 +118,6 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         self.loader_var = tk.StringVar(value=ALL)
         self.sort_var = tk.StringVar(value="相关度")
         self.status_var = tk.StringVar(value="输入关键词，或留空后搜索全部内容")
-        self.hint_var = tk.StringVar(
-            value="Modrinth 公共 API，无需 Key；搜索在服务端按类型/版本/加载器筛选。"
-        )
         self.target_var = tk.StringVar(value="—")
         self.world_var = tk.StringVar(value="（没有找到世界）")
         self.title_var = tk.StringVar(value="尚未选择项目")
@@ -164,13 +161,10 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
             font=ctk.CTkFont(family=self.font, size=12, weight="bold"),
         )
         self.mode_switch.grid(row=0, column=0, sticky="w")
-        make_label(
-            mode_bar,
-            "在线搜索 Modrinth / CurseForge，或切换「已安装管理」启用、禁用、删除与更新本地文件",
-            font_family=self.font,
-            size=11,
-            text_color=MUTED,
-        ).grid(row=0, column=1, sticky="e")
+        self.key_button = make_button(
+            mode_bar, "CurseForge Key…", self._configure_key, font_family=self.font, width=130
+        )
+        self.key_button.grid(row=0, column=1, sticky="e")
 
         self.content_stack = ctk.CTkFrame(self, fg_color="transparent")
         self.content_stack.grid(row=1, column=0, sticky="nsew")
@@ -309,20 +303,6 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
             body, "刷新筛选", self._search, font_family=self.font, width=96
         )
         self.refresh_button.grid(row=1, column=8, sticky="e", padx=(10, 0), pady=3)
-
-        make_label(
-            body,
-            textvariable=self.hint_var,
-            font_family=self.font,
-            size=11,
-            text_color=MUTED,
-            anchor="w",
-            justify="left",
-        ).grid(row=2, column=0, columnspan=8, sticky="w", pady=(6, 0))
-        self.key_button = make_button(
-            body, "CurseForge Key…", self._configure_key, font_family=self.font, width=130
-        )
-        self.key_button.grid(row=2, column=8, sticky="e", padx=(10, 0), pady=(6, 0))
 
     def _build_results(self, parent=None) -> None:
         card = make_card(parent or self.browse_frame)
