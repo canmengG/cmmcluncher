@@ -1,6 +1,6 @@
 # Minecraft 启动器
 
-轻量、透明的 Windows 本地 Minecraft 启动器，集**游戏启动、版本与加载器下载、Mod / 整合包内容中心、Java 管理与崩溃诊断**于一体（当前版本：`0.12.1`）。
+轻量、透明的 Windows 本地 Minecraft 启动器，集**游戏启动、版本与加载器下载、Mod / 整合包内容中心、Java 管理与崩溃诊断**于一体（当前版本：`0.13.0`）。
 
 - **适用平台**：Windows 10 / 11（64 位）
 - **核心特点**：支持离线与微软正版登录；支持原版、Fabric、Forge、NeoForge、Quilt；提供深色 / 浅色 / 跟随系统主题。
@@ -33,4 +33,4 @@
 ## 相关文档
 
 - **安全与隐私**：下载安全、本地凭据保护、确认边界与安全问题反馈见 [docs/security.md](docs/security.md)。
-- **开发者与版本历史**：完整的 **0.1.x – 0.12.1** 更新记录、架构与安全实现详述、精简 CLI 命令及源码构建/测试指南见 [docs/history.md](docs/history.md)（协作与发版规范另见 [AGENTS.md](AGENTS.md) 与 [process.md](process.md)）。
+- **开发者与版本历史**：完整的 **0.1.x – 0.13.0** 更新记录、架构与安全实现详述、精简 CLI 命令及源码构建/测试指南见 [docs/history.md](docs/history.md)（协作与发版规范另见 [AGENTS.md](AGENTS.md) 与 [process.md](process.md)）。

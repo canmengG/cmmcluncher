@@ -1,14 +1,14 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-12-01（Asia/Shanghai）
-- **当前版本**：`0.12.1`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `solo/subtraction-refactor` 并发布 `0.12.1`）
-- **发布包**：`release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目；SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`）
+- **更新时间**：2026-12-05（Asia/Shanghai）
+- **当前版本**：`0.13.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.13.0` 三阶段增量并发布 `0.13.0`）
+- **发布包**：`release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目；SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
-- **当前结论**：**272 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.12.1` 已打包，包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.12.1` 正常。微软 allowlist 已于 2026-11-03 生效（实网登录、1.20.1 启动与 `online-mode=true` 服务器通过）。
+- **当前结论**：**277 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.13.0` 已打包（构建期自动混淆注入 CurseForge API Key 并清理临时文件），包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.13.0` 正常。微软 allowlist 与 CurseForge 全链路实网验收均已通过。
 
-> **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.12.1 的详尽实现说明、安全设计详述、历史问题清单、逐版本回归记录及开发者参考（目录结构/CLI/源码构建）已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
+> **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.13.0 的详尽实现说明、安全设计详述、历史问题清单、逐版本回归记录及开发者参考（目录结构/CLI/源码构建）已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
 ---
 
@@ -34,7 +34,7 @@
 ### 0.3 新对话接手步骤
 
 1. 整文件读取本文件与 [AGENTS.md](AGENTS.md)（本机私有信息另见 `HANDOFF.local.md`）。
-2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**272 通过** + `compileall` + `ruff` + `preflight`）。
+2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**277 通过** + `compileall` + `ruff` + `preflight`）。
 3. 如需复核实机/CLI 基线，可用：
    - `py .\launcher.py --version` / `--account-info` / `--check-update`
    - `py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --verify 1.20.1`
@@ -56,15 +56,16 @@
 | 0.11.0 | 完成 | 下载与视觉提效：全链路实时下载速度与 ETA、内容页异步缩略图（`ICON_HOSTS` + 缓存清理 `icons` + GUI Pillow）、浅色模式全页巡检修复与脱敏代表截图 |
 | 0.12.0 | 完成 | 工程稳固与只读更新提醒：`ruff`+`preflight`+`v*` Tag Draft 发版、`core/content/`/`ui/controllers/`/`content_page` 拆解、`UPDATE_HOSTS` 只读更新检查 + 24h 缓存 + `UpdateDialog` + CLI `--check-update` |
 | 0.12.1 | 完成 | 全仓减法重构与交互收口：净删 3,146 行死代码/重复工具/遗留门面、GUI 下载统一收口 `TaskQueue`、移除 `JavaLinksDialog` 与 1,088 行重型重复 CLI（保留 CurseForge 与安全核心） |
+| 0.13.0 | 完成 | 网络安全减法底座（去 DNS/公网 IP 误杀与 6 套 CDN 白名单、跨主机剥离敏感头）、下载页「多线程下载 (1–16)」合并与 UI 干净化、Java 单次确认、CurseForge 构建期混淆注入与完整实网验收 |
 
-- **测试基线**：**272 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
+- **测试基线**：**277 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
 - **环境要点**：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3 + `--collect-data customtkinter`）；本地另有 Java 8/11/17/22/23/27；公开仓库 remote 为 SSH。
 
 ---
 
 ## 2. 交付物与关键路径
 
-- **发布包**：`release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目；SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
+- **发布包**：`release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目；SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
 - **代码地图**：
   - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`icon_loader.py`、`controllers/`、`pages/`、`dialogs/`）、`mc_launcher/launcher.py`（精简核心 CLI）
   - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`，仅 GUI 层）、`requirements-dev.txt`（`pyinstaller==6.22.3`、`ruff==0.12.0`）、`pyproject.toml`
@@ -79,12 +80,12 @@
 ### 已知限制
 - **Java 运行时下载压缩暂不启用**：当前仅用 `raw`，已移入下方 Backlog 按触发条件评估（不再直接规划 `lzma`）。
 - **平台范围**：仅支持并实测 Windows 10/11 64 位，Linux/macOS 未适配。
-- **CurseForge 实网验收**：搜索/文件/`manifest.json` 批量解析均已实现并通过离线 fixture 测试，因无真实 API Key 尚未做完整实网验收。
+- **CurseForge 实网验收（0.13.0 已完成）**：已完成分类/搜索/版本/整合包 `POST /mods/files` 批量解析/图标/Mod SHA-1 下载全链路实网验收；官方发布包通过构建期随机掩码混淆内置 Key（源码运行需自备 `.env.local` 或环境变量）。
 - **加载器与整合包边界**：Forge 旧版本/Java 8 未完整实网；NeoForge/Quilt 整合包仅加载器安装与 fixture 验证；NeoForge 在无 `.sha1` 镜像下回退结构校验。
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **0.13.0 / 1.0.0 候选**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网与 CurseForge 有 Key 实网验收。
+1. **0.14.0 / 1.0.0 候选**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
 
 ### Backlog（触发式评估）
 - **下载体积/压缩优化（不直接上 `lzma`）**：仅当满足以下条件之一再重新评估，届时**优先评估 `zstd` 或 HTTP 层压缩，而不是直接上 `lzma`**：
@@ -96,6 +97,7 @@
 
 ## 4. 最近交接记录
 
+- **2026-12-05 `0.13.0` 发布**：合并 3 个增量（`solo/net-security-slim` `af5cb20`、`solo/ui-download-polish` `94ad431`、`solo/curseforge-builtin` `adf42d7`），`APP_VERSION` 升至 `0.13.0` 并刷新 4 张脱敏截图；277 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目，SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`），exe 冒烟标题 `Minecraft Launcher 0.13.0`；完成 CurseForge 分类/搜索/版本/整合包批量解析/图标/JEI Mod SHA-1 实网验收。
 - **2026-12-05 `solo/curseforge-builtin`（0.13.0 增量 3：CurseForge 构建期混淆注入与 UI 收口）**：新增纯标准库 `core/cf_key.py`（随机掩码 SHA-256 计数流 XOR 混淆 + `explicit > env > _cf_builtin > .env.local` 优先级解析 + `--emit-builtin` / `--clean-builtin`）；接入 `build.ps1`（构建前注入 + `--hidden-import` + `finally` 清理）、`.github/workflows/release.yml`（`CURSEFORGE_API_KEY` Secret）、`.gitignore` 与 `scripts/preflight.ps1`（禁入库 `.env.local`/`_cf_builtin.py` + bcrypt Key 防泄露扫描）；删除 `CurseForgeKeyDialog` 与内容页「CurseForge Key…」按钮，并将内置 Key 加入崩溃诊断脱敏清单；新增 `tests/test_cf_key.py`（5 项测试）。
 - **2026-12-05 `solo/ui-download-polish`（0.13.0 增量 2：多线程合并 + UI 干净化 + Java 单次确认）**：下载页将「文件并发」与「大文件分段」合并为单一步进器「多线程下载」（1–16，默认 8；1 关闭分段，>1 自动推导 `segments=min(4, N)`，`taskqueue.py` 并发上限同步放宽至 16）；清理 5 处冗余解释文案与内容页筛选卡底部提示（侧边栏顶部改简洁 `v<版本>`、删底部 `SHA-1 · 主机白名单`、删下载页源说明与安全横幅、删内容页顶栏提示与队列页副标题）；简化 `JavaRuntimeDialog` 去掉强制复选框改为单次汇总弹窗确认；补充 `tests/test_ui_smoke.py` 断言。
 - **2026-12-05 `solo/net-security-slim`（0.13.0 增量 1：网络安全减法底座）**：删除 `core/net.py` 中的 DNS 预解析/公网 IP 检查/`_dns_cache`（修复 Clash FakeIP/TUN 代理误杀）；移除普通下载与图标的 6 套 CDN 域名白名单、`strict_redirects` 与 `mirrors.loader_allowed_hosts` 补丁，仅保留最小凭据/更新白名单（`AUTH_HOSTS`、`CURSEFORGE_API_HOSTS`、`UPDATE_HOSTS`）；收敛单一 `validate_url`（支持非标 HTTPS 端口），并在 `SafeRedirectHandler` 新增跨主机重定向自动剥离 `Authorization`/`x-api-key`；同步全部调用点、测试、`AGENTS.md` 与 `docs/security.md`。

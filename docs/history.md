@@ -1,6 +1,6 @@
-# 历史归档与开发者参考（0.1.x – 0.12.1）
+# 历史归档与开发者参考（0.1.x – 0.13.0）
 
-> 本文档无损归档了 **0.1.x 至 0.12.1** 的完整实现说明、网络安全设计详述、历史问题清单、逐版本实施与回归验证记录、历史发布包 SHA-256 清单（§3–§8），以及从 `README.md` 迁出的 **0.12.1 开发者参考**（目录结构、精简 CLI、源码运行/测试/打包与本机数据路径，见 §9）。
+> 本文档无损归档了 **0.1.x 至 0.13.0** 的完整实现说明、网络安全设计详述、历史问题清单、逐版本实施与回归验证记录、历史发布包 SHA-256 清单（§3–§8），以及从 `README.md` 迁出的 **0.13.0 开发者参考**（目录结构、精简 CLI、源码运行/测试/打包与本机数据路径，见 §9）。
 > 面向玩家的使用指南见 [README.md](../README.md)；当前活动交接、运行模式与阶段规则见 [process.md](../process.md) 与 [AGENTS.md](../AGENTS.md)。
 
 ---
@@ -1040,11 +1040,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 
 ---
 
-## 8. 0.9.0 – 0.12.1 版本变更、安全扩展与验证记录
+## 8. 0.9.0 – 0.13.0 版本变更、安全扩展与验证记录
 
-> 以下内容从早期 `README.md` 与 `process.md` 无损归档，完整保留 `0.9.0` 至 `0.12.1` 的逐版本能力、安全新增策略、下载源/加载器实现机制与验收明细。
+> 以下内容完整保留 `0.9.0` 至 `0.13.0` 的逐版本能力、安全策略演进、下载源/加载器实现机制与验收明细。
 
 ### 8.1 逐版本能力摘要与验证记录
+
+#### 0.13.0（2026-12-05，网络安全减法、UI 精简与 CurseForge 构建期内置）
+
+- **网络安全减法底座（`solo/net-security-slim`）**：删除 `core/net.py` 中的 DNS 预解析、公网 IP 检查与 `_dns_cache`（解决 Clash FakeIP / TUN 代理误杀）；移除普通下载与图标的 6 套 CDN 域名白名单、`strict_redirects` 与 `mirrors.loader_allowed_hosts()` 补丁，仅保留最小凭据/更新白名单（`AUTH_HOSTS`、`CURSEFORGE_API_HOSTS`、`UPDATE_HOSTS`）；收敛为单一 `validate_url`（支持非标 HTTPS 端口），并在 `SafeRedirectHandler` 新增跨主机重定向自动剥离 `Authorization` / `x-api-key`。
+- **多线程设置合并、UI 干净化与 Java 单次确认（`solo/ui-download-polish`）**：下载页将「文件并发」与「大文件分段」合并为单一步进器「多线程下载」（1–16，默认 8；`1` 走单线程关闭分段，`>1` 自动映射 `segments=min(4, N)`）；清理侧边栏、下载页、内容页、队列页多余解释性文案；`JavaRuntimeDialog` 移除冗余复选框改为单次汇总弹窗确认。
+- **CurseForge 构建期混淆注入与实网验收（`solo/curseforge-builtin`）**：新增纯标准库 `core/cf_key.py`（随机掩码 SHA-256 计数流 XOR 混淆），`build.ps1` 与 `release.yml` 在构建期注入临时 `_cf_builtin.py`（`--hidden-import`）并于 `finally` 自动清理；删除 `CurseForgeKeyDialog` 与「CurseForge Key…」按钮；`preflight.ps1` 新增 `.env.local` / `_cf_builtin.py` 禁入库与 bcrypt Key 防泄露扫描；完成 CurseForge 分类/搜索/版本/整合包批量解析/图标/Mod SHA-1 完整实网验收。
+- **验证与打包**：**277 个单元/UI 冒烟/安全测试全部通过**；`compileall`、`ruff check`、`ci.ps1` 与 `preflight.ps1 -Release` 通过；刷新 4 张脱敏 `0.13.0` 截图；exe 冒烟标题 `Minecraft Launcher 0.13.0`。
 
 #### 0.12.1（2026-12-01，全仓减法重构与交互收口）
 
@@ -1099,8 +1106,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 - **Quilt**：版本列表来自 `meta.quiltmc.org/v3/versions/loader/<游戏版本>`；profile 中的 Fabric Maven 库优先 BMCLAPI，`org.quiltmc:*` 走官方 Quilt Maven（Quilt Meta 与 Quilt Maven 暂无 BMCLAPI 镜像）。
 - **BMCLAPI 特殊处理**：元数据与游戏主文件优先 BMCLAPI 并与官方并发竞争，资源对象默认优先 Mojang 资源 CDN 避免小文件限流；302 重定向至公开 CDN 时强制校验非内网/非 IP 字面量，失败自动回退官方 URL。
 
-### 8.4 0.9.0 – 0.12.1 发布包 SHA-256 归档
+### 8.4 0.9.0 – 0.13.0 发布包 SHA-256 归档
 
+> 0.13.0 发布包 SHA-256：`AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`（21,279,005 字节 / 1021 条目）
 > 0.12.1 发布包 SHA-256：`4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`（21,746,490 字节 / 1027 条目）
 > 0.12.0 发布包 SHA-256：`A48C2139CDCAFDA2C5B4133A93930EF4557917D9959829E8D5C97CDBDADFDD7D`（21,832,495 字节 / 1028 条目）
 > 0.11.0 发布包 SHA-256：`E0E5447DE10802DD0D566486D64CAF3C901416F4662A4E99718A6419BC31F145`（21,788,299 字节 / 1028 条目）
@@ -1109,7 +1117,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1
 
 ---
 
-## 9. 开发者参考（0.12.1 基线）
+## 9. 开发者参考（0.13.0 基线）
 
 ### 9.1 仓库目录结构
 
@@ -1125,14 +1133,15 @@ mc_launcher/
 │  ├─ icon_loader.py              # Pillow 异步缩略图解码与占位图
 │  ├─ controllers/                # launch_mixin / download_mixin / queue_mixin
 │  ├─ pages/                      # launch_page / download_page / content_page (+ browser/install mixins) / installed_panel / queue_page
-│  └─ dialogs/                    # cache_dialog / cf_key / crash_dialog / java_runtime / ms_login / update_dialog / version_manager / version_profile
+│  └─ dialogs/                    # cache_dialog / crash_dialog / java_runtime / ms_login / update_dialog / version_manager / version_profile
 └─ core/                          # 严格纯 Python 标准库核心层
    ├─ auth.py                     # 离线 UUID、用户名校验
    ├─ cache.py                    # 5 类缓存统计与安全清理（manifests/icons/installers/natives/partial）
+   ├─ cf_key.py                   # CurseForge 构建期随机掩码混淆注入与运行时优先级解析
    ├─ content/                    # 内容子包（models / sources / curseforge / installer / modpack_archive）
    ├─ diagnostics.py              # 崩溃日志分析、12 类规则引擎、脱敏与 ZIP 诊断包导出
    ├─ errors.py                   # LauncherError / VersionError
-   ├─ icons.py                    # ICON_HOSTS 安全图标下载与 cache/icons/ 缓存
+   ├─ icons.py                    # HTTPS 图标安全下载、魔数校验与 cache/icons/ 缓存
    ├─ install.py                  # 安装计划、校验、补齐、虚拟资源与下载调度
    ├─ installed.py                # 已安装内容扫描、.disabled 启停、删除与手动更新检查
    ├─ java.py                     # Java 探测与版本评分
@@ -1143,8 +1152,8 @@ mc_launcher/
    ├─ mirrors.py                  # Mojang / BMCLAPI 源与 URL 重写
    ├─ models.py                   # 核心数据模型
    ├─ modpack.py                  # 整合包依赖解析、隔离实例与游戏/加载器编排
-   ├─ msauth.py                   # Microsoft 设备代码、Xbox/Minecraft 令牌链
-   ├─ net.py                      # HTTPS、允许列表、重定向/SSRF、单流/分段下载、SpeedTracker、文件锁
+   ├─ msauth.py                   # Microsoft 设备代码、Xbox/Minecraft 令牌链（AUTH_HOSTS）
+   ├─ net.py                      # HTTPS、最小凭据白名单、跨主机重定向剥离敏感头、单流/分段下载、SpeedTracker、文件锁
    ├─ paths.py                    # 游戏目录、空目录初始化与版本隔离
    ├─ profiles.py                 # 按版本独立配置（.mc-launcher-profile.json）与 JVM 预设
    ├─ safety.py                   # 路径/名称/哈希/符号链接安全校验
@@ -1157,7 +1166,7 @@ mc_launcher/
    └─ version_admin.py            # 本地版本详情、加载器识别与安全删除
 tests/
 ├─ test_core.py / test_download.py / test_segments.py / test_speed_eta.py
-├─ test_cache.py / test_version_admin.py / test_java_runtime.py
+├─ test_cache.py / test_cf_key.py / test_version_admin.py / test_java_runtime.py
 ├─ test_content.py / test_modpack.py / test_loaders.py / test_icons.py
 ├─ test_taskqueue.py / test_msauth.py / test_profiles.py / test_installed.py
 ├─ test_diagnostics.py / test_updates.py / test_ui_smoke.py
@@ -1250,6 +1259,6 @@ GitHub Actions：`.github/workflows/ci.yml` 在 Windows runner 上执行 Python 
   - 游戏目录内记录：`versions/<版本>/.mc-launcher-files.json`、`.mc-launcher-profile.json`、`.mc-launcher-modpack.json`、`<游戏目录>\.mc-launcher-content.json`、`runtime\<组件>\.mc-launcher-runtime.json`
 - **已知技术边界**：
   - 仅在 Windows 10/11 64 位实测；Java 运行时下载当前仅用 `raw`（未启用 `lzma`）；`jre-legacy` 为旧版 Java 8u51。
-  - CurseForge API 与 `manifest.json` 本地导入已完整实现并通过离线 fixture 覆盖，因缺少真实 API Key 尚未做完整实网验收；`downloadUrl=null` 或缺少 SHA-1 时拒绝自动下载。
+  - CurseForge API 与 `manifest.json` 批量解析已完成完整实网验收；官方发布包内置构建期混淆 Key，源码运行需自备 `.env.local` 或环境变量；作者禁止第三方分发（`downloadUrl=null`）或缺少 SHA-1 时拒绝自动下载。
   - 下载队列持久化仅单实例生效，不跨多进程共享，不保留已结束历史；Forge/NeoForge 安装器执行阶段本身不可暂停。
   - 内容搜索结果不落盘（标签缓存 6 小时）；依赖仅展示不自动递归下载；数据包仅安装到含 `level.dat` 的已有世界。

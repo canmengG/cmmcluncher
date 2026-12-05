@@ -1,7 +1,7 @@
 # AGENTS.md — 编码代理入口（Antigravity）
 
 本文件是编码代理的入口。人类文档见 [README.md](README.md)，当前活动状态与交接见
-[process.md](process.md)（已精简至 `< 250` 行，可直接整文件读取），0.1.x–0.12.1 历史归档与开发者参考见
+[process.md](process.md)（已精简至 `< 250` 行，可直接整文件读取），0.1.x–0.13.0 历史归档与开发者参考见
 [docs/history.md](docs/history.md)，本机私有交接见 `HANDOFF.local.md`（已 gitignore，不随仓库发布）。
 
 ## 项目与分层依赖策略
@@ -11,9 +11,9 @@ Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（Python 3.13，Py
 - **分层依赖边界**：
   - `mc_launcher/core/` 与 CLI（`mc_launcher/launcher.py`）：**严格仅用 Python 标准库**，不引入 `requests`、`httpx` 等第三方运行时或网络依赖。
   - GUI 层（`mc_launcher/ui/`）：自 `0.9.0` 起使用固定版本在 `requirements.txt` 的轻量封装（`customtkinter==5.2.2`、`pillow==12.0.0`）。
-- **当前版本**：`0.12.1`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **发布包**：`release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目，
-  SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`）
+- **当前版本**：`0.13.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **发布包**：`release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目，
+  SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`）
 - **公开仓库**：<https://github.com/canmengG/cmmcluncher>（`main`）
 - **本机工作区**：`F:\project\mclunch`
 
@@ -23,7 +23,7 @@ Windows 本地 Minecraft 启动器 + 下载器 + 内容中心（Python 3.13，Py
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1                     # unittest + compileall + preflight
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\preflight.ps1          # 安全/脱敏/文档行数检查
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\preflight.ps1 -Release # 发版全门禁（含 zip 内 README 与 exe 冒烟）
-py -m unittest discover -v                                                           # 基线：272 个测试通过
+py -m unittest discover -v                                                           # 基线：277 个测试通过
 py -m compileall -q mc_launcher tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1                      # dist + release zip
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -NoZip               # 只构建
@@ -40,7 +40,7 @@ py .\launcher.py --version
 2. 复杂或跨模块任务先输出计划（目标 / 非目标 / 涉及文件 / 验收命令）并经用户确认。
 3. 从 `main` 开分支 `solo/<主题>`（小修由用户同意后可直接 `main`）；一次只做一个可评审增量。
 4. 开发中及时将关键结论写入 `process.md`；接近上下文上限时优先收尾，不依赖聊天历史。
-5. 提交前必须运行 `.\ci.ps1`（272 测试通过、`compileall`、`ruff check` 与 `scripts/preflight.ps1` 通过）。
+5. 提交前必须运行 `.\ci.ps1`（277 测试通过、`compileall`、`ruff check` 与 `scripts/preflight.ps1` 通过）。
 6. 改动若影响用户行为或命令行参数，同步更新 [README.md](README.md) 与 [process.md](process.md)；注意 `README.md` 会被打进发布包，发版前更新 `README.md` 并跑 `build.ps1`。
 7. 推送 `solo/<主题>` 分支并向用户汇报结果与 diff，由用户确认合并 `main` 与发版时机。
 
@@ -65,15 +65,15 @@ py .\launcher.py --version
 ## 必须遵守
 
 1. 改动前先读 `process.md`；改动后同步 `process.md` 与 `README.md`（若影响行为或验收）。
-2. 提交前跑完整测试、`compileall`、`ruff check` 与 `scripts/preflight.ps1`；保持基线 272 个测试全通过。
-3. **不要提交**任何真实 client ID、`account.dat`、`%APPDATA%\MinecraftLauncher\config.json`、`HANDOFF.local.md` 或截图中的真实账户名；文档使用 `<client-id>`/`<玩家名>` 占位符。
+2. 提交前跑完整测试、`compileall`、`ruff check` 与 `scripts/preflight.ps1`；保持基线 277 个测试全通过。
+3. **不要提交**任何真实 client ID、CurseForge API Key（`.env.local` / `_cf_builtin.py`）、`account.dat`、`%APPDATA%\MinecraftLauncher\config.json`、`HANDOFF.local.md` 或截图中的真实账户名；文档使用 `<client-id>`/`<玩家名>` 占位符。
 4. 修改下载/认证相关代码时保持核心安全底线：强制 HTTPS 与 TLS 校验、凭据/更新接口最小主机白名单（微软认证 / CurseForge API / GitHub Releases）与跨主机重定向剥离 `Authorization`/`x-api-key`、SHA-1 校验与 `.part` 原子替换、ZIP 路径穿越与符号链接防护；不要新增 `shell=True`、`verify=False` 或明文令牌落盘。
 5. 微软登录依赖已获批的 Azure client ID（本机在 `%APPDATA%\MinecraftLauncher\config.json`）；刷新令牌经 Windows DPAPI 存在 `account.dat`。登录/启动验收不要反复提交 Mojang 审核。
 6. `build/` 是构建临时产物，不要复用其中旧脚本或旧日志；需要复现某项检查时按 `process.md` 或 `ci.ps1` 命令重跑。
 
 ## 已知限制
 
-Java lzma 未启用；Linux/macOS 未支持；CurseForge 含 `manifest.json` 本地导入与 API 适配（无 API Key 完整实网验收）；Forge 旧版本/Java 8 未完整实网；NeoForge/Quilt 整合包仅加载器与 fixture 验证；下载队列持久化仅单实例生效。公开服务器已普遍不支持 1.20.1，正版服务器验收使用本机 `online-mode=true` 服务端。
+Java lzma 未启用；Linux/macOS 未支持；Forge 旧版本/Java 8 未完整实网；NeoForge/Quilt 整合包仅加载器与 fixture 验证；下载队列持久化仅单实例生效。公开服务器已普遍不支持 1.20.1，正版服务器验收使用本机 `online-mode=true` 服务端。CurseForge 已通过构建期混淆注入并完成实网验收（源码运行需自备 `.env.local` 或环境变量）。
 
 ---
 

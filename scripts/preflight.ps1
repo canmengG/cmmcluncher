@@ -179,6 +179,38 @@ print(f'{len(data)}|{len(names)}|{sha}|{int(zip_readme == repo_readme)}')
             $psi.UseShellExecute = $false
             $psi.EnvironmentVariables["APPDATA"] = $tmpAppData
             $proc = [System.Diagnostics.Process]::Start($psi)
+            if (-not ("PreflightWin32" -as [type])) {
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PreflightWin32 {
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    public static string FindVisibleTitle(int pid, string expected) {
+        string found = "";
+        EnumWindows((hWnd, lParam) => {
+            uint wp;
+            GetWindowThreadProcessId(hWnd, out wp);
+            if (wp == (uint)pid && IsWindowVisible(hWnd)) {
+                var sb = new StringBuilder(256);
+                GetWindowText(hWnd, sb, sb.Capacity);
+                string t = sb.ToString();
+                if (!string.IsNullOrEmpty(t)) {
+                    found = t;
+                    if (t == expected) return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+"@
+            }
             $expectedTitle = "Minecraft Launcher $Version"
             $title = ""
             $responding = $false
@@ -186,8 +218,12 @@ print(f'{len(data)}|{len(names)}|{sha}|{int(zip_readme == repo_readme)}')
                 Start-Sleep -Milliseconds 250
                 $proc.Refresh()
                 if ($proc.HasExited) { break }
-                if ($proc.MainWindowTitle) {
-                    $title = $proc.MainWindowTitle
+                $candidate = $proc.MainWindowTitle
+                if (-not $candidate) {
+                    $candidate = [PreflightWin32]::FindVisibleTitle($proc.Id, $expectedTitle)
+                }
+                if ($candidate) {
+                    $title = $candidate
                     $responding = $proc.Responding
                     if ($title -eq $expectedTitle) { break }
                 }
