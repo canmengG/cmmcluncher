@@ -671,9 +671,9 @@ class CurseForgeModpackTests(unittest.TestCase):
                 {
                     "id": 4001,
                     "modId": 400,
-                    "fileName": "evil-host.jar",
+                    "fileName": "insecure-http.jar",
                     "fileLength": 10,
-                    "downloadUrl": "https://evil.example/evil-host.jar",
+                    "downloadUrl": "http://edge.forgecdn.net/insecure-http.jar",
                     "hashes": [{"value": "b" * 40, "algo": 1}],
                 },
                 {
@@ -733,7 +733,7 @@ class CurseForgeModpackTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("opted-out.jar", manual_text)
-        self.assertIn("evil-host.jar", manual_text)
+        self.assertIn("insecure-http.jar", manual_text)
         self.assertIn("payload.exe", manual_text)
         self.assertIn("projectID=600 fileID=6001", manual_text)
         self.assertIn("999999", manual_text)

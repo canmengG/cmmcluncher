@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from ..net import CONTENT_HOSTS, DownloadSpec, HttpClient, PauseToken, file_matches
+from ..net import DownloadError, DownloadSpec, HttpClient, PauseToken, file_matches, validate_url
 from ..safety import is_within
 from .models import (
     CONTENT_TYPES,
@@ -22,7 +22,6 @@ from .models import (
     ContentProject,
     ContentVersion,
     WorldInfo,
-    _validate_content_url,
     sanitize_content_filename,
 )
 
@@ -141,7 +140,10 @@ def build_content_plan(
             "该文件没有可用的下载地址（CurseForge 作者可能禁止第三方分发）。\n"
             f"请打开项目页面手动下载：{project.page_url or '(无链接)'}"
         )
-    _validate_content_url(file.url)
+    try:
+        validate_url(file.url)
+    except DownloadError as exc:
+        raise ContentError(f"内容下载地址不安全或不支持：{exc}") from exc
     if not file.sha1:
         raise ContentError(
             "文件缺少 SHA-1，已拒绝自动下载。\n"
@@ -261,8 +263,6 @@ def record_content_install(plan: ContentInstallPlan) -> Path:
 
 def _default_client(logger: Callable[[str], None] | None = None) -> HttpClient:
     return HttpClient(
-        CONTENT_HOSTS,
-        strict_redirects=False,
         timeout=30.0,
         retries=1,
         logger=logger,
@@ -312,8 +312,6 @@ def install_content(
             "请确认是否覆盖，或先备份原文件。"
         )
     http = client or _default_client(log)
-    # Re-check with the actual client's own host policy.
-    http.validate_initial(plan.file.url)
     try:
         plan.target_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:

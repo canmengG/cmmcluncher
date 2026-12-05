@@ -35,7 +35,6 @@ from .net import (
     DownloadSpec,
     HttpClient,
     PauseToken,
-    PROVIDER_HOSTS,
     SpeedTracker,
     _unlink_quietly,
     format_speed,
@@ -209,13 +208,13 @@ def _check_urls(source: DownloadSource | None, official_url: str) -> tuple[str, 
     candidates: list[str] = []
     for url in source.urls_for(official_url):
         try:
-            validate_url(url, source.allowed_hosts, check_dns=False)
+            validate_url(url)
         except LauncherError:
             continue
         if url not in candidates:
             candidates.append(url)
     if not candidates:
-        raise VersionError(f"下载地址不在允许的源中：{official_url[:160]}")
+        raise VersionError(f"下载地址无效或非 HTTPS：{official_url[:160]}")
     return tuple(candidates)
 
 
@@ -231,13 +230,13 @@ def _asset_urls(source: DownloadSource | None, official_url: str) -> tuple[str, 
         if not url:
             continue
         try:
-            validate_url(url, source.allowed_hosts, check_dns=False)
+            validate_url(url)
         except LauncherError:
             continue
         if url not in candidates:
             candidates.append(url)
     if not candidates:
-        raise VersionError(f"资源下载地址不在允许的源中：{official_url[:160]}")
+        raise VersionError(f"资源下载地址无效或非 HTTPS：{official_url[:160]}")
     return tuple(candidates)
 
 
@@ -391,7 +390,7 @@ def _fabric_library_urls(source: DownloadSource | None, url: str) -> tuple[str, 
     if mirror is None:
         return tuple(urls)
     try:
-        validate_url(mirror, PROVIDER_HOSTS, check_dns=False)
+        validate_url(mirror)
     except LauncherError:
         return tuple(urls)
     ordered = [mirror] + [item for item in urls if item != mirror]
@@ -773,8 +772,6 @@ def build_vanilla_plan(
     from .manifest import fetch_version_detail
 
     http = client or HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
         logger=lambda message: logger(message, "muted") if logger else None,
     )
     detail = fetch_version_detail(source, remote, client=http, logger=lambda message: logger(message, "muted") if logger else None)
@@ -795,8 +792,6 @@ def build_plan_from_detail(
     )
     if client is None:
         client = HttpClient(
-            source.allowed_hosts,
-            strict_redirects=source.strict_redirects,
             logger=lambda message: logger(message, "muted") if logger else None,
         )
     warnings: list[str] = []

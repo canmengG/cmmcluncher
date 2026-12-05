@@ -1,9 +1,9 @@
 """Safe HTTPS thumbnail fetcher and bounded disk cache for content icons (0.11.0).
 
-Pure Python standard library only.  Icons are validated against a dedicated
-``ICON_HOSTS`` allow-list, size-capped at 2 MB, checked by binary magic bytes
-(PNG / JPEG / WebP / GIF only; SVG and HTML are rejected), atomically written to
-``%APPDATA%\\MinecraftLauncher\\cache\\icons\\``, and pruned by TTL + LRU caps.
+Pure Python standard library only.  Icons are fetched over HTTPS, size-capped at
+2 MB, checked by binary magic bytes (PNG / JPEG / WebP / GIF only; SVG and HTML
+are rejected), atomically written to ``%APPDATA%\\MinecraftLauncher\\cache\\icons\\``,
+and pruned by TTL + LRU caps.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Iterable
 
-from .net import DownloadError, HttpClient, ICON_HOSTS, validate_url
+from .net import HttpClient, validate_url
 from .safety import is_within
 from .storage import cache_dir
 
@@ -33,19 +32,6 @@ _writes_since_prune = 0
 def icon_cache_dir() -> Path:
     """Return the per-user disk cache folder for content thumbnails."""
     return cache_dir() / "icons"
-
-
-def validate_icon_url(
-    url: str,
-    *,
-    allowed_hosts: Iterable[str] = ICON_HOSTS,
-    check_dns: bool = True,
-) -> str:
-    """Validate that ``url`` is HTTPS on an explicit icon CDN host."""
-    clean = str(url or "").strip()
-    if not clean:
-        raise DownloadError("图标 URL 为空。")
-    return validate_url(clean, allowed_hosts, check_dns=check_dns)
 
 
 def detect_image_format(data: bytes) -> str | None:
@@ -202,17 +188,15 @@ def fetch_icon(
     client: HttpClient | None = None,
     cache_root: Path | None = None,
     cancel: threading.Event | None = None,
-    allowed_hosts: Iterable[str] = ICON_HOSTS,
     max_bytes: int = MAX_ICON_BYTES,
     ttl_seconds: int = ICON_CACHE_TTL_SECONDS,
-    check_dns: bool = True,
 ) -> Path | None:
     """Validate, check disk cache, or safely download and cache an icon."""
     global _writes_since_prune
 
     if cancel is not None and cancel.is_set():
         return None
-    validated = validate_icon_url(url, allowed_hosts=allowed_hosts, check_dns=check_dns)
+    validated = validate_url(str(url or "").strip())
     root = Path(cache_root) if cache_root is not None else icon_cache_dir()
 
     cached = get_cached_icon(validated, cache_root=root, ttl_seconds=ttl_seconds)
@@ -223,8 +207,6 @@ def fetch_icon(
         return None
 
     http = client or HttpClient(
-        allowed_hosts,
-        strict_redirects=True,
         timeout=8.0,
         retries=0,
     )

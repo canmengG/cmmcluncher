@@ -47,7 +47,7 @@ from .content import (
 from .errors import VersionError
 from .mirrors import DEFAULT_SOURCE_ID, get_source
 from .modpack import ModpackInstancePlan
-from .net import CONTENT_HOSTS, CancelledError, PauseToken, SpeedTracker, validate_url
+from .net import CancelledError, PauseToken, SpeedTracker, validate_url
 from .safety import clamp_int as _clamp_int, normalise_sha1, safe_component
 from .storage import app_data_dir
 
@@ -390,7 +390,7 @@ def parse_modpack_online_spec(spec: dict[str, Any]) -> dict[str, Any]:
         raise ContentError("整合包项目与版本不匹配。")
     if not file.url:
         raise ContentError("整合包缺少下载地址。")
-    validate_url(file.url, CONTENT_HOSTS, check_dns=False)
+    validate_url(file.url)
     try:
         sha1 = normalise_sha1(file.sha1)
     except VersionError as exc:

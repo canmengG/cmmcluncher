@@ -11,7 +11,7 @@ from typing import Sequence
 
 from ... import APP_VERSION
 from ..errors import LauncherError, VersionError
-from ..net import CONTENT_HOSTS, DownloadError, human_size, validate_url
+from ..net import human_size
 from ..safety import normalise_sha1, safe_component, safe_relative_path
 
 CONTENT_TYPES: dict[str, str] = {
@@ -510,16 +510,6 @@ def _sha512_or_empty(value: object) -> str:
         return ""
     text = value.strip().lower()
     return text if _SHA512_RE.fullmatch(text) else ""
-
-
-def _validate_content_url(url: object, *, what: str = "内容下载地址") -> str:
-    if not isinstance(url, str) or not url:
-        raise ContentError(f"{what}为空。")
-    try:
-        validate_url(url, CONTENT_HOSTS, check_dns=False)
-    except DownloadError as exc:
-        raise ContentError(f"{what}不安全或不支持：{exc}") from exc
-    return url
 
 
 def _safe_rel(value: object, *, what: str = "内容文件路径") -> Path:

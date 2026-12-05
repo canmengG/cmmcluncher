@@ -37,8 +37,6 @@ from mc_launcher.core.paths import ensure_game_root  # noqa: E402
 
 def _client(source, timeout: float = 20.0, logger=None) -> HttpClient:
     return HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
         timeout=timeout,
         retries=1,
         logger=logger or (lambda message: None),

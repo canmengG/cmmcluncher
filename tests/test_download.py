@@ -326,9 +326,7 @@ class HttpClientTests(unittest.TestCase):
         shutil.rmtree(self.work, ignore_errors=True)
 
     def _client(self, response, retries: int = 0) -> HttpClient:
-        client = HttpClient(
-            {"example.com"}, check_dns=False, allow_private=True, retries=retries
-        )
+        client = HttpClient({"example.com"}, retries=retries)
         client.open = types.MethodType(  # type: ignore[method-assign]
             lambda _self, _url, headers=None, method="GET": response, client
         )
@@ -370,9 +368,7 @@ class HttpClientTests(unittest.TestCase):
         # lib/security/trusted.libraries.  They must not open a connection and
         # must still produce a verified zero-byte destination.
         dest = self.work / "empty.bin"
-        client = HttpClient(
-            {"example.com"}, check_dns=False, allow_private=True, retries=0
-        )
+        client = HttpClient({"example.com"}, retries=0)
         calls: list[tuple] = []
 
         def fake_open(_self, *args, **kwargs):
@@ -408,9 +404,7 @@ class HttpClientTests(unittest.TestCase):
     def test_fallback_url_used_after_primary_failure(self) -> None:
         payload = b"fallback payload"
         dest = self.work / "fallback.bin"
-        client = HttpClient(
-            {"example.com"}, check_dns=False, allow_private=True, retries=0
-        )
+        client = HttpClient({"example.com"}, retries=0)
 
         def fake_open(_self, url, headers=None, method="GET"):
             if url.endswith("/bad"):
@@ -508,49 +502,64 @@ class HttpClientTests(unittest.TestCase):
     def test_validate_url_policy(self) -> None:
         allowed = {"piston-meta.mojang.com", "example.com"}
         self.assertEqual(
-            validate_url(
-                "https://piston-meta.mojang.com/a",
-                allowed,
-                check_dns=False,
-            ),
+            validate_url("https://piston-meta.mojang.com/a", allowed),
             "https://piston-meta.mojang.com/a",
         )
-        with self.assertRaises(DownloadError):
-            validate_url("http://piston-meta.mojang.com/a", allowed, check_dns=False)
-        with self.assertRaises(DownloadError):
-            validate_url("file:///etc/passwd", allowed, check_dns=False)
-        with self.assertRaises(DownloadError):
-            validate_url("https://evil.example/a", allowed, check_dns=False)
-        with self.assertRaises(DownloadError):
-            validate_url(
-                "https://user:pass@example.com/a", allowed, check_dns=False
-            )
-        with self.assertRaises(DownloadError):
-            validate_url(
-                "https://example.com:8443/a", allowed, check_dns=False
-            )
+        # Non-standard HTTPS ports and fragments are allowed.
         self.assertEqual(
-            validate_url(
-                "https://cdn.example.net/a",
-                allowed,
-                redirect=True,
-                check_dns=False,
-            ),
+            validate_url("https://example.com:8443/a#part", allowed),
+            "https://example.com:8443/a#part",
+        )
+        # Unpinned validation permits any valid HTTPS host.
+        self.assertEqual(
+            validate_url("https://cdn.example.net/a"),
             "https://cdn.example.net/a",
         )
+        with self.assertRaises(DownloadError):
+            validate_url("http://piston-meta.mojang.com/a", allowed)
+        with self.assertRaises(DownloadError):
+            validate_url("file:///etc/passwd", allowed)
+        with self.assertRaises(DownloadError):
+            validate_url("https://evil.example/a", allowed)
+        with self.assertRaises(DownloadError):
+            validate_url("https://user:pass@example.com/a", allowed)
 
-    def test_private_address_rejected(self) -> None:
+    def test_redirect_strips_sensitive_headers_on_cross_host(self) -> None:
+        from mc_launcher.core.net import SafeRedirectHandler
+
+        client = HttpClient()
+        handler = SafeRedirectHandler(client)
+        orig = urllib.request.Request(
+            "https://api.curseforge.com/v1/mods",
+            headers={
+                "Authorization": "Bearer secret",
+                "x-api-key": "cf-secret",
+                "Accept": "application/json",
+            },
+        )
+        # Cross-host redirect drops Authorization and x-api-key.
+        cross = handler.redirect_request(
+            orig, None, 302, "Found", {}, "https://edge.forgecdn.net/files/a.jar"
+        )
+        assert cross is not None
+        cross_headers = {k.lower(): v for k, v in cross.header_items()}
+        self.assertNotIn("authorization", cross_headers)
+        self.assertNotIn("x-api-key", cross_headers)
+        self.assertEqual(cross_headers.get("accept"), "application/json")
+
+        # Same-host redirect preserves headers.
+        same = handler.redirect_request(
+            orig, None, 302, "Found", {}, "https://api.curseforge.com/v1/mods/2"
+        )
+        assert same is not None
+        same_headers = {k.lower(): v for k, v in same.header_items()}
+        self.assertEqual(same_headers.get("x-api-key"), "cf-secret")
+        self.assertEqual(same_headers.get("authorization"), "Bearer secret")
+
+        # Redirect to HTTP is still rejected.
         with self.assertRaises(DownloadError):
-            validate_url(
-                "https://127.0.0.1/a",
-                {"127.0.0.1"},
-                check_dns=True,
-            )
-        with self.assertRaises(DownloadError):
-            validate_url(
-                "https://10.0.0.1/a",
-                {"10.0.0.1"},
-                check_dns=True,
+            handler.redirect_request(
+                orig, None, 302, "Found", {}, "http://edge.forgecdn.net/files/a.jar"
             )
 
     def test_resume_uses_range_and_appends(self) -> None:
@@ -585,9 +594,7 @@ class HttpClientTests(unittest.TestCase):
         part = dest.with_name(dest.name + ".part")
         dest.parent.mkdir(parents=True, exist_ok=True)
         part.write_bytes(payload[:4])
-        client = HttpClient(
-            {"example.com"}, check_dns=False, allow_private=True, retries=0
-        )
+        client = HttpClient({"example.com"}, retries=0)
 
         def failing_open(_self, _url, headers=None, method="GET"):
             raise urllib.error.URLError("connection reset")
@@ -848,9 +855,7 @@ class ManifestLoaderTests(unittest.TestCase):
             cache_file.write_bytes(b"this is not json")
 
             valid = json.dumps({"id": "1.0", "type": "release"}).encode("utf-8")
-            client = HttpClient(
-                {"piston-meta.mojang.com"}, check_dns=False, allow_private=True, retries=0
-            )
+            client = HttpClient({"piston-meta.mojang.com"}, retries=0)
 
             def fake_open(_self, url, headers=None, method="GET"):
                 response = FakeResponse(valid)

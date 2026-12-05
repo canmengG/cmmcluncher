@@ -910,8 +910,6 @@ class JavaRuntimeDialog(ctk.CTkToplevel):
 
         def worker() -> None:
             client = HttpClient(
-                source.allowed_hosts,
-                strict_redirects=source.strict_redirects,
                 logger=lambda message: self.owner._post(
                     "java_dialog_event", "log", message, "muted"
                 ),

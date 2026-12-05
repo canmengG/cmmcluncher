@@ -123,7 +123,6 @@ class HttpAuthTransport:
     def __init__(self, *, timeout: float = 20.0) -> None:
         self.client = HttpClient(
             AUTH_HOSTS,
-            strict_redirects=True,
             timeout=timeout,
             retries=0,
         )

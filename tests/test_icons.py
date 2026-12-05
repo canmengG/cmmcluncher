@@ -19,9 +19,8 @@ from mc_launcher.core.icons import (
     get_cached_icon,
     icon_cache_key,
     prune_icon_cache,
-    validate_icon_url,
 )
-from mc_launcher.core.net import DownloadError, ICON_HOSTS
+from mc_launcher.core.net import DownloadError, validate_url
 from mc_launcher.ui import icon_loader
 
 
@@ -66,24 +65,19 @@ class IconSecurityAndCacheTests(unittest.TestCase):
         self.work = Path(tempfile.mkdtemp(prefix="mc-launcher-icons-"))
         self.addCleanup(shutil.rmtree, self.work, True)
 
-    def test_validate_icon_url_allowlist_and_blocks(self) -> None:
-        self.assertIn("cdn.modrinth.com", ICON_HOSTS)
-        self.assertIn("media.forgecdn.net", ICON_HOSTS)
-
+    def test_validate_icon_url_requires_https(self) -> None:
         ok_url = "https://cdn.modrinth.com/data/AANobbMI/icon.png"
-        self.assertEqual(validate_icon_url(ok_url, check_dns=False), ok_url)
+        self.assertEqual(validate_url(ok_url), ok_url)
 
         for bad in (
             "",
             "http://cdn.modrinth.com/data/a/icon.png",
-            "https://evil.example.com/icon.png",
-            "https://127.0.0.1/icon.png",
+            "file:///C:/icon.png",
             "https://user:pass@cdn.modrinth.com/icon.png",
-            "https://cdn.modrinth.com:8443/icon.png",
         ):
             with self.subTest(bad=bad):
                 with self.assertRaises(DownloadError):
-                    validate_icon_url(bad, check_dns=False)
+                    validate_url(bad)
 
     def test_detect_image_format_magic_bytes(self) -> None:
         self.assertEqual(detect_image_format(_PNG_1X1), "png")
@@ -97,7 +91,7 @@ class IconSecurityAndCacheTests(unittest.TestCase):
     def test_fetch_icon_caches_and_rejects_non_image_and_oversize(self) -> None:
         url = "https://cdn.modrinth.com/data/test/icon.png"
         client = _StubClient(_PNG_1X1)
-        path = fetch_icon(url, client=client, cache_root=self.work, check_dns=False)
+        path = fetch_icon(url, client=client, cache_root=self.work)
         self.assertIsNotNone(path)
         assert path is not None
         self.assertTrue(path.is_file())
@@ -105,7 +99,7 @@ class IconSecurityAndCacheTests(unittest.TestCase):
         self.assertEqual(client.calls, 1)
 
         # Second call hits disk cache without hitting network
-        path2 = fetch_icon(url, client=client, cache_root=self.work, check_dns=False)
+        path2 = fetch_icon(url, client=client, cache_root=self.work)
         self.assertEqual(path2, path)
         self.assertEqual(client.calls, 1)
 
@@ -113,7 +107,7 @@ class IconSecurityAndCacheTests(unittest.TestCase):
         bad_url = "https://cdn.modrinth.com/data/test/html.png"
         html_client = _StubClient(b"<!doctype html><html>oops</html>")
         self.assertIsNone(
-            fetch_icon(bad_url, client=html_client, cache_root=self.work, check_dns=False)
+            fetch_icon(bad_url, client=html_client, cache_root=self.work)
         )
         self.assertIsNone(get_cached_icon(bad_url, cache_root=self.work))
 
@@ -121,7 +115,7 @@ class IconSecurityAndCacheTests(unittest.TestCase):
         big_url = "https://cdn.modrinth.com/data/test/big.png"
         big_client = _StubClient(b"\x89PNG\r\n\x1a\n" + b"0" * (MAX_ICON_BYTES + 10))
         with self.assertRaises(DownloadError):
-            fetch_icon(big_url, client=big_client, cache_root=self.work, check_dns=False)
+            fetch_icon(big_url, client=big_client, cache_root=self.work)
 
     def test_ttl_and_lru_eviction(self) -> None:
         now = 2_000_000_000.0

@@ -26,7 +26,7 @@ from .core.install import (
 from .core.java import discover_java, pick_java, probe_java, required_java_major
 from .core.launch import build_launch_plan, cleanup_plan
 from .core.manifest import KIND_LABELS, filter_versions, load_manifest
-from .core.mirrors import SOURCES, get_source, loader_allowed_hosts
+from .core.mirrors import SOURCES, get_source
 from .core.models import MicrosoftAccount, VersionSummary
 from .core.msauth import (
     AuthError,
@@ -428,11 +428,7 @@ def _log(message: str, level: str = "info") -> None:
 
 def _list_remote(args: argparse.Namespace) -> int:
     source = get_source(args.source)
-    client = HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
-        logger=lambda message: None,
-    )
+    client = HttpClient(logger=lambda message: None)
     try:
         manifest = load_manifest(source, client=client, force=True)
     except LauncherError as exc:
@@ -480,8 +476,6 @@ def _install(args: argparse.Namespace) -> int:
         root = ensure_game_root(args.game_dir)
         source = get_source(args.source)
         client = HttpClient(
-            loader_allowed_hosts(source),
-            strict_redirects=False,
             logger=lambda message: None,
             segments=max(0, min(16, args.segments)),
         )

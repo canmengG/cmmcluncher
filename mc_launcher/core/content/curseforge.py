@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from ..errors import VersionError
-from ..net import CONTENT_HOSTS, DownloadError, HttpClient
+from ..net import CURSEFORGE_API_HOSTS, DownloadError, HttpClient, validate_url
 from ..safety import safe_component
 from ..storage import cache_dir
 from .models import (
@@ -47,7 +47,6 @@ from .models import (
     _optional_text,
     _project_page_url,
     _sha1_or_empty,
-    _validate_content_url,
     parse_content_time,
 )
 from .sources import ContentSource
@@ -70,8 +69,7 @@ class CurseForgeSource(ContentSource):
         self.api_key = (api_key or "").strip()
         self._log = logger or (lambda _message: None)
         self.client = client or HttpClient(
-            CONTENT_HOSTS,
-            strict_redirects=False,
+            CURSEFORGE_API_HOSTS,
             timeout=timeout,
             retries=1,
             segments=max(0, min(8, int(segments))),
@@ -252,10 +250,8 @@ class CurseForgeSource(ContentSource):
                 )
                 continue
             try:
-                validated_url = _validate_content_url(
-                    download_url.strip(), what="CurseForge 整合包文件地址"
-                )
-            except ContentError as exc:
+                validated_url = validate_url(download_url.strip())
+            except DownloadError as exc:
                 manual_notes.append(
                     f"{safe_name}（projectID={entry.project_id} fileID={entry.file_id}）：{exc} | {entry.manual_url}"
                 )

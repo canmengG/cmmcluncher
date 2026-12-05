@@ -197,11 +197,7 @@ def load_manifest(
         except VersionError:
             cached_payload = None
 
-    http = client or HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
-        logger=log,
-    )
+    http = client or HttpClient(logger=log)
     errors: list[str] = []
     try:
         payload = fetch_bytes(
@@ -265,11 +261,7 @@ def fetch_version_detail(
 ) -> VersionDetail:
     """Fetch and verify a version JSON."""
     log = logger or (lambda _message: None)
-    http = client or HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
-        logger=log,
-    )
+    http = client or HttpClient(logger=log)
     cache_path = (
         (cache_root or cache_dir())
         / source.id

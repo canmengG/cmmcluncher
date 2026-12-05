@@ -262,7 +262,6 @@ def check_for_updates(
 
     http = client or HttpClient(
         allowed_hosts=UPDATE_HOSTS,
-        strict_redirects=True,
         timeout=timeout,
         retries=0,
     )

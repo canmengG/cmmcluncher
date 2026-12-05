@@ -501,11 +501,7 @@ def fetch_catalog(
         except VersionError:
             cached_payload = None
 
-    http = client or HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
-        logger=log,
-    )
+    http = client or HttpClient(logger=log)
     urls = tuple(dict.fromkeys((source.rewrite(JAVA_RUNTIME_MANIFEST_URL), JAVA_RUNTIME_MANIFEST_URL)))
     try:
         payload = fetch_bytes(http, urls, max_size=MAX_CATALOG_BYTES, logger=log)
@@ -746,11 +742,7 @@ def fetch_component_manifest(
         except (OSError, VersionError):
             pass
 
-    http = client or HttpClient(
-        source.allowed_hosts,
-        strict_redirects=source.strict_redirects,
-        logger=log,
-    )
+    http = client or HttpClient(logger=log)
     urls = source.urls_for(component.manifest_url)
     payload = fetch_bytes(
         http, urls, max_size=MAX_COMPONENT_MANIFEST_BYTES, logger=log

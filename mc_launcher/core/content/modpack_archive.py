@@ -21,6 +21,7 @@ from ..net import (
     PauseToken,
     file_matches,
     human_size,
+    validate_url,
 )
 from ..safety import is_within, safe_component
 from ..storage import cache_dir
@@ -54,7 +55,6 @@ from .models import (
     _safe_rel,
     _sha1_or_empty,
     _sha512_or_empty,
-    _validate_content_url,
     sanitize_content_filename,
 )
 
@@ -248,8 +248,8 @@ def _read_modrinth_index_from_zip(
                 if not isinstance(item, str) or not item:
                     continue
                 try:
-                    urls.append(_validate_content_url(item, what="整合包文件地址"))
-                except ContentError:
+                    urls.append(validate_url(item))
+                except DownloadError:
                     continue
         if not urls:
             raise ContentError(f"整合包文件没有可用的下载地址：{rel}")
@@ -826,7 +826,10 @@ def download_modpack_archive(
         raise ContentError(
             f"整合包没有可用下载地址，请打开项目页面手动下载：{project.page_url}"
         )
-    _validate_content_url(file.url)
+    try:
+        validate_url(file.url)
+    except DownloadError as exc:
+        raise ContentError(f"整合包下载地址不安全或不支持：{exc}") from exc
     download_dir = (cache_root or cache_dir("content")) / "modpacks"
     archive_path = download_dir / f"{file.sha1[:12]}-{filename}"
     http = client or _default_client(log)
@@ -862,7 +865,6 @@ def download_modpack_archive(
     except OSError as exc:
         raise ContentError(f"无法创建整合包缓存目录：{download_dir}\n{exc}") from exc
     if not file_matches(archive_path, file.sha1, file.size or None, require_sha1=True):
-        http.validate_initial(file.url)
         http.download_file(
             DownloadSpec(
                 dest=archive_path,

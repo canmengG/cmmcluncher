@@ -6,14 +6,12 @@ from pathlib import Path
 from tkinter import messagebox
 
 
-from ...core.content import get_content_source, install_content, read_mrpack
-from ...core.errors import LauncherError
+from ...core.content import install_content, read_mrpack
 from ...core.loaders import (
     install_selected,
 )
 from ...core.mirrors import (
     get_source,
-    loader_allowed_hosts,
     source_by_label,
 )
 from ...core.modpack import (
@@ -22,7 +20,6 @@ from ...core.modpack import (
     install_instance,
 )
 from ...core.net import (
-    CONTENT_HOSTS,
     HttpClient,
     human_size,
 )
@@ -109,23 +106,13 @@ class QueueControllerMixin:
         segments: int,
         logger,
     ) -> HttpClient:
-        key = str(self._config.get("curseforge_api_key", "")).strip()
-        try:
-            return get_content_source(
-                source_id or "modrinth",
-                api_key=key,
-                logger=logger,
-                segments=segments,
-            ).client  # type: ignore[attr-defined]
-        except LauncherError:
-            return HttpClient(
-                CONTENT_HOSTS,
-                strict_redirects=False,
-                timeout=20.0,
-                retries=1,
-                segments=segments,
-                logger=logger,
-            )
+        del source_id
+        return HttpClient(
+            timeout=20.0,
+            retries=1,
+            segments=segments,
+            logger=logger,
+        )
 
     def _build_queue_runner(
         self,
@@ -144,8 +131,6 @@ class QueueControllerMixin:
             def install_runner(context):
                 root = ensure_game_root(Path(data["game_root"]))
                 http_client = HttpClient(
-                    loader_allowed_hosts(source),
-                    strict_redirects=False,
                     timeout=20.0,
                     retries=1,
                     segments=data["segments"],

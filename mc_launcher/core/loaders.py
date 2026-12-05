@@ -37,13 +37,12 @@ from .manifest import (
     load_manifest,
     parse_time,
 )
-from .mirrors import DownloadSource, loader_allowed_hosts
+from .mirrors import DownloadSource
 from .net import (
     CancelledError,
     DownloadSpec,
     HttpClient,
     PauseToken,
-    PROVIDER_HOSTS,
     human_size,
 )
 from .install import (
@@ -115,10 +114,6 @@ class LoaderBuild:
 
 def _client(source: DownloadSource, logger: LogCallback | None) -> HttpClient:
     return HttpClient(
-        loader_allowed_hosts(source),
-        # BMCLAPI answers with CDN redirects even for loader metadata/libraries;
-        # the redirect target is still required to be public HTTPS.
-        strict_redirects=False,
         logger=lambda message: logger(message, "muted") if logger else None,
     )
 
@@ -128,16 +123,8 @@ def _fabric_http(
     client: HttpClient | None,
     logger: LogCallback | None,
 ) -> HttpClient:
-    """A loader metadata client that can reach both official Meta and BMCLAPI.
-
-    Loader profiles deliberately fall back to BMCLAPI even when the user picked
-    the official source.  Always build a permissive metadata client so a mirror
-    URL is not rejected by a stricter source client; game files still use the
-    caller's client and the selected source policy.
-    """
+    """Short-timeout loader metadata client for racing official Meta and BMCLAPI."""
     return HttpClient(
-        PROVIDER_HOSTS,
-        strict_redirects=False,
         timeout=10.0,
         retries=0,
         logger=lambda message: logger(message, "muted") if logger else None,

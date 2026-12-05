@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from ..net import CONTENT_HOSTS, DownloadError, HttpClient
+from ..net import DownloadError, HttpClient
 from ..storage import cache_dir
 from .models import (
     CONTENT_LOADERS,
@@ -234,8 +234,6 @@ class ModrinthSource(ContentSource):
     ) -> None:
         self._log = logger or (lambda _message: None)
         self.client = client or HttpClient(
-            CONTENT_HOSTS,
-            strict_redirects=False,
             timeout=timeout,
             retries=1,
             segments=max(0, min(8, int(segments))),

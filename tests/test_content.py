@@ -511,7 +511,11 @@ class FilenameAndPlanTests(unittest.TestCase):
         self.assertIn("SHA-1", str(context.exception))
 
     def test_build_plan_rejects_unsafe_url(self) -> None:
-        for url in ("http://cdn.modrinth.com/a.jar", "https://evil.example/a.jar"):
+        for url in (
+            "http://cdn.modrinth.com/a.jar",
+            "file:///C:/a.jar",
+            "https://user:pass@cdn.modrinth.com/a.jar",
+        ):
             with self.subTest(url=url):
                 file = replace(self.version.primary_file, url=url)
                 with self.assertRaises(ContentError):

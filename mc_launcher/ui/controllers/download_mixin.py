@@ -169,8 +169,6 @@ class DownloadControllerMixin:
         def worker() -> None:
             try:
                 client = HttpClient(
-                    source.allowed_hosts,
-                    strict_redirects=source.strict_redirects,
                     timeout=10.0,
                     retries=1,
                     logger=lambda message: self._post("log", message, "muted"),
@@ -322,8 +320,6 @@ class DownloadControllerMixin:
         def worker() -> None:
             try:
                 client = HttpClient(
-                    source.allowed_hosts,
-                    strict_redirects=source.strict_redirects,
                     timeout=15.0,
                     retries=1,
                     logger=lambda message: self._post("log", message, "muted"),
@@ -464,8 +460,6 @@ class DownloadControllerMixin:
         def worker() -> None:
             try:
                 client = HttpClient(
-                    source.allowed_hosts,
-                    strict_redirects=source.strict_redirects,
                     timeout=15.0,
                     retries=1,
                     logger=lambda message: self._post("log", message, "muted"),

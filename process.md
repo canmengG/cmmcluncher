@@ -96,6 +96,7 @@
 
 ## 4. 最近交接记录
 
+- **2026-12-05 `solo/net-security-slim`（0.13.0 增量 1：网络安全减法底座）**：删除 `core/net.py` 中的 DNS 预解析/公网 IP 检查/`_dns_cache`（修复 Clash FakeIP/TUN 代理误杀）；移除普通下载与图标的 6 套 CDN 域名白名单、`strict_redirects` 与 `mirrors.loader_allowed_hosts` 补丁，仅保留最小凭据/更新白名单（`AUTH_HOSTS`、`CURSEFORGE_API_HOSTS`、`UPDATE_HOSTS`）；收敛单一 `validate_url`（支持非标 HTTPS 端口），并在 `SafeRedirectHandler` 新增跨主机重定向自动剥离 `Authorization`/`x-api-key`；同步全部调用点、测试、`AGENTS.md` 与 `docs/security.md`。
 - **2026-12-01 `solo/readme-player-docs`（纯文档改版，暂未重打 0.12.1 发布包）**：将 `README.md` 精简重写为极简玩家首页（仅保留简介、2×2 核心截图、下载与快速上手及文档跳转入口，对齐 `0.12.1` 实际行为）；新建 `docs/security.md` 集中说明安全、隐私与漏洞反馈；将原 `README.md` 中 `0.9.0–0.12.1` 变更、安全扩展、验证记录与修正后的 `0.12.1` 开发者参考无损归档至 `docs/history.md`；删除 `screenshots/` 中 6 张多余及旧版 Tkinter 截图。
 - **2026-12-01 `0.12.1` 发布**：快进合并 `solo/subtraction-refactor`（`9c5cb99`，4 层减法重构 + 文档同步，净删 3,146 行、完整保留 CurseForge 在线 API / `manifest.json` 与 `tests/manual_download_check.py`），`APP_VERSION` 升至 `0.12.1`；272 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.12.1-win64.zip`（21,746,490 字节 / 1027 条目，SHA-256 `4F7A3075C46ECA313B81707CC989782DA4CE5DE9EF1896AAC9413CBEA4BDF605`），exe 冒烟标题 `Minecraft Launcher 0.12.1`，并推送 `v0.12.1` Tag 触发 Draft Release。
   - Tier 1（`e2a7b24`）：删除遗留原型 `minecraft_releases.py`、孤立 fixture `modrinth_search_datapack.json` 与 25 处零生产引用死代码/过期 API（`fetch_fabric_games`、`DownloadReport`、`download_and_install_modpack`、`build_content_plan_for_version` 等）。

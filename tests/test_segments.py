@@ -82,8 +82,6 @@ class SegmentedDownloadTests(unittest.TestCase):
     def _client(self, opener, *, segments: int = 4, retries: int = 0) -> HttpClient:
         client = HttpClient(
             {"example.com"},
-            check_dns=False,
-            allow_private=True,
             retries=retries,
             segments=segments,
         )

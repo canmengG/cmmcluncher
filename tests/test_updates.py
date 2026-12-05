@@ -14,10 +14,9 @@ from unittest import mock
 
 from mc_launcher import launcher as cli
 from mc_launcher.core import settings, updates
+from mc_launcher.core.msauth import AUTH_HOSTS
 from mc_launcher.core.net import (
-    CONTENT_HOSTS,
-    ICON_HOSTS,
-    PROVIDER_HOSTS,
+    CURSEFORGE_API_HOSTS,
     UPDATE_HOSTS,
     DownloadError,
 )
@@ -50,9 +49,8 @@ class _FakeHttpClient:
 class UpdateCheckerTests(unittest.TestCase):
     def test_update_hosts_strictly_isolated(self) -> None:
         self.assertEqual(UPDATE_HOSTS, frozenset({"api.github.com"}))
-        self.assertTrue(UPDATE_HOSTS.isdisjoint(PROVIDER_HOSTS))
-        self.assertTrue(UPDATE_HOSTS.isdisjoint(CONTENT_HOSTS))
-        self.assertTrue(UPDATE_HOSTS.isdisjoint(ICON_HOSTS))
+        self.assertTrue(UPDATE_HOSTS.isdisjoint(AUTH_HOSTS))
+        self.assertTrue(UPDATE_HOSTS.isdisjoint(CURSEFORGE_API_HOSTS))
 
     def test_semver_parsing_and_comparison(self) -> None:
         self.assertEqual(updates.parse_semver("0.12.0"), (0, 12, 0))

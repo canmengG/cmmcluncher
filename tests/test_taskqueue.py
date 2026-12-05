@@ -573,9 +573,9 @@ class TaskQueuePersistenceTests(unittest.TestCase):
         self.assertEqual(dp_rebuilt.dest, world / "datapacks" / "terralith.zip")
         self.assertEqual(dp_segments, 2)
 
-        # Tampered URL host is rejected on restore
+        # Tampered non-HTTPS URL is rejected on restore
         tampered_url = json.loads(encoded)
-        tampered_url["file"]["url"] = "https://evil.example/jei-1.20.1.jar"
+        tampered_url["file"]["url"] = "http://cdn.modrinth.com/jei-1.20.1.jar"
         with self.assertRaises((ContentError, DownloadError)):
             rebuild_content_plan(tampered_url)
 

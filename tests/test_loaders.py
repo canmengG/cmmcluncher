@@ -89,24 +89,18 @@ class NeoForgeMetadataTests(unittest.TestCase):
     def setUp(self) -> None:
         loaders._NEOFORGE_CACHE.clear()
 
-    def test_loader_metadata_client_always_allows_mirror(self) -> None:
+    def test_loader_metadata_client_allows_https_mirror(self) -> None:
         from mc_launcher.core.loaders import _fabric_http
-        from mc_launcher.core.net import HttpClient, validate_url
-        from mc_launcher.core.mirrors import loader_allowed_hosts
+        from mc_launcher.core.net import HttpClient
 
         mojang = get_source("mojang")
-        restrictive = HttpClient(
-            mojang.allowed_hosts, strict_redirects=True, timeout=5, retries=0
-        )
-        http = _fabric_http(mojang, restrictive, None)
+        http = _fabric_http(mojang, HttpClient(timeout=5, retries=0), None)
         mirror = (
             "https://bmclapi2.bangbang93.com/maven/net/neoforged/neoforge/"
             "maven-metadata.xml"
         )
-        validate_url(mirror, http.allowed_hosts, check_dns=False)
-        self.assertIn("bmclapi2.bangbang93.com", http.allowed_hosts)
-        self.assertIn("bmclapi2.bangbang93.com", loader_allowed_hosts(mojang))
-        self.assertNotIn("bmclapi2.bangbang93.com", mojang.allowed_hosts)
+        self.assertEqual(http.validate_url(mirror), mirror)
+        self.assertIsNone(http.allowed_hosts)
 
     def test_artifact_choice(self) -> None:
         self.assertEqual(neoforge_artifact("1.20.1"), "forge")

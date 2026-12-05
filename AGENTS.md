@@ -67,7 +67,7 @@ py .\launcher.py --version
 1. 改动前先读 `process.md`；改动后同步 `process.md` 与 `README.md`（若影响行为或验收）。
 2. 提交前跑完整测试、`compileall`、`ruff check` 与 `scripts/preflight.ps1`；保持基线 272 个测试全通过。
 3. **不要提交**任何真实 client ID、`account.dat`、`%APPDATA%\MinecraftLauncher\config.json`、`HANDOFF.local.md` 或截图中的真实账户名；文档使用 `<client-id>`/`<玩家名>` 占位符。
-4. 修改下载/认证相关代码时保持现有安全约束：HTTPS、主机允许列表、重定向校验、公网地址检查、SHA-1 校验、ZIP 路径穿越防护；不要新增 `shell=True`、`verify=False` 或明文令牌落盘。
+4. 修改下载/认证相关代码时保持核心安全底线：强制 HTTPS 与 TLS 校验、凭据/更新接口最小主机白名单（微软认证 / CurseForge API / GitHub Releases）与跨主机重定向剥离 `Authorization`/`x-api-key`、SHA-1 校验与 `.part` 原子替换、ZIP 路径穿越与符号链接防护；不要新增 `shell=True`、`verify=False` 或明文令牌落盘。
 5. 微软登录依赖已获批的 Azure client ID（本机在 `%APPDATA%\MinecraftLauncher\config.json`）；刷新令牌经 Windows DPAPI 存在 `account.dat`。登录/启动验收不要反复提交 Mojang 审核。
 6. `build/` 是构建临时产物，不要复用其中旧脚本或旧日志；需要复现某项检查时按 `process.md` 或 `ci.ps1` 命令重跑。
 

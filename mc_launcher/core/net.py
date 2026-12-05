@@ -1,18 +1,14 @@
-"""Hardened HTTPS download primitives used by the installer.
+"""HTTPS download primitives used by the launcher and installer.
 
-The launcher talks to a small, fixed set of download providers.  Metadata
-(version JSON, asset indexes, loader profiles) ultimately points at file URLs,
-so every URL must be validated before it is fetched.  This module provides:
+Provides:
+* HTTPS-only URL validation with optional host allow-lists for credentialed
+  and update endpoints;
+* TLS certificate verification (TLS 1.2+);
+* cross-host redirect scrubbing for ``Authorization`` and ``x-api-key``;
+* bounded, streamed and segmented downloads with SHA-1 verification, atomic
+  replacement, pause/cancel and resume.
 
-* an HTTPS-only policy with an explicit host allow-list;
-* redirect validation (strict for Mojang, provider-scoped for BMCLAPI CDN
-  redirects) and private-address blocking to prevent SSRF;
-* bounded, streamed downloads with SHA-1 verification, atomic replacement and
-  optional resume;
-* retries with backoff and cancellation.
-
-No third-party packages are required, which keeps the PyInstaller bundle small
-and avoids supply-chain surprises.
+No third-party packages are required, keeping the core strictly stdlib-only.
 """
 
 from __future__ import annotations
@@ -22,10 +18,9 @@ import contextlib
 import glob
 import hashlib
 import http.client
-import ipaddress
 import json
+import math
 import os
-import socket
 import ssl
 import threading
 import time
@@ -34,7 +29,6 @@ import urllib.parse
 import urllib.request
 from collections import deque
 from dataclasses import dataclass
-import math
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -84,69 +78,12 @@ def destination_lock(path: Path) -> Iterable[None]:
                 _DEST_LOCKS[key] = (current_lock, current_count - 1)
 
 
-OFFICIAL_HOSTS = frozenset(
-    {
-        "piston-meta.mojang.com",
-        "launchermeta.mojang.com",
-        "launcher.mojang.com",
-        "piston-data.mojang.com",
-        "libraries.minecraft.net",
-        "resources.download.minecraft.net",
-        "session.minecraft.net",
-    }
-)
-
-MIRROR_HOSTS = frozenset(
-    {
-        "bmclapi2.bangbang93.com",
-        "bmclapi.bangbang93.com",
-        "bmclapi1.bangbang93.com",
-    }
-)
-
-LOADER_HOSTS = frozenset(
-    {
-        "meta.fabricmc.net",
-        "maven.fabricmc.net",
-        "maven.minecraftforge.net",
-        "files.minecraftforge.net",
-        "maven.neoforged.net",
-        "meta.quiltmc.org",
-        "maven.quiltmc.org",
-    }
-)
-
-# Content providers (0.5.0).  These are *not* part of provider metadata:
-# a version JSON must never be able to point a game download at a content CDN.
-# The content module passes this set explicitly to its own HttpClient.
-CONTENT_HOSTS = frozenset(
-    {
-        "api.modrinth.com",
-        "cdn.modrinth.com",
-        "cdn-raw.modrinth.com",
-        "api.curseforge.com",
-        "edge.forgecdn.net",
-        "mediafilez.forgecdn.net",
-    }
-)
-
-# Project icon CDN allow-list (0.11.0).  Kept separate from PROVIDER_HOSTS and
-# CONTENT_HOSTS so thumbnail fetches never widen version/content trust.
-ICON_HOSTS = frozenset(
-    {
-        "cdn.modrinth.com",
-        "cdn-raw.modrinth.com",
-        "media.forgecdn.net",
-        "mediafilez.forgecdn.net",
-        "edge.forgecdn.net",
-    }
-)
-
-# Read-only release update check allow-list (0.12.0).  Kept strictly separate
-# from PROVIDER_HOSTS, CONTENT_HOSTS, and ICON_HOSTS.
+# Minimal allow-lists kept strictly for credentialed APIs and update checks.
+# Regular file/icon downloads rely on HTTPS + TLS + SHA-1 verification.
+CURSEFORGE_API_HOSTS = frozenset({"api.curseforge.com"})
 UPDATE_HOSTS = frozenset({"api.github.com"})
 
-PROVIDER_HOSTS = OFFICIAL_HOSTS | MIRROR_HOSTS | LOADER_HOSTS
+_SENSITIVE_REDIRECT_HEADERS = frozenset({"authorization", "x-api-key"})
 
 
 class DownloadError(LauncherError):
@@ -234,53 +171,11 @@ def _normalise_host(host: str) -> str:
     return host.strip().rstrip(".").lower()
 
 
-def _is_ip_literal(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host)
-        return True
-    except ValueError:
-        return False
-
-
-def _host_is_public(host: str, port: int, allow_private: bool) -> bool:
-    if _is_ip_literal(host):
-        address = ipaddress.ip_address(host)
-        return allow_private or address.is_global
-    try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
-        raise DownloadError(f"无法解析下载主机 {host}：{exc}") from exc
-    if not infos:
-        raise DownloadError(f"无法解析下载主机：{host}")
-    seen_global = False
-    seen_any = False
-    for info in infos:
-        seen_any = True
-        address_text = info[4][0]
-        try:
-            address = ipaddress.ip_address(address_text)
-        except ValueError:
-            continue
-        if allow_private or address.is_global:
-            seen_global = True
-            break
-    return seen_global or not seen_any
-
-
 def validate_url(
     url: str,
-    allowed_hosts: Iterable[str],
-    *,
-    redirect: bool = False,
-    allow_private: bool = False,
-    check_dns: bool = True,
+    allowed_hosts: Iterable[str] | None = None,
 ) -> str:
-    """Validate a URL and return it unchanged.
-
-    Initial URLs must use HTTPS, port 443, and a host from ``allowed_hosts``.
-    Redirect targets may leave the allow-list (BMCLAPI returns signed CDN URLs
-    on rotating mirrors) but must remain HTTPS and resolve to public addresses.
-    """
+    """Validate that ``url`` is a well-formed HTTPS URL (optionally host-pinned)."""
     if not isinstance(url, str) or not url:
         raise DownloadError("下载地址为空。")
     if len(url) > 4096:
@@ -290,32 +185,33 @@ def validate_url(
         raise DownloadError(f"只允许 HTTPS 下载地址：{url[:120]}")
     if parsed.username or parsed.password:
         raise DownloadError("下载地址不允许包含用户名或密码。")
-    if parsed.fragment:
-        raise DownloadError("下载地址不允许包含片段。")
     host = _normalise_host(parsed.hostname or "")
-    if not host or len(host) > 253 or " " in host:
+    if not host or len(host) > 253 or any(ch.isspace() for ch in host):
         raise DownloadError(f"下载地址主机无效：{url[:120]}")
     try:
         port = parsed.port or 443
     except ValueError as exc:
         raise DownloadError(f"下载地址端口无效：{url[:120]}") from exc
+    if not (1 <= port <= 65535):
+        raise DownloadError(f"下载地址端口无效：{url[:120]}")
 
-    if redirect:
-        if not (1 <= port <= 65535):
-            raise DownloadError("重定向端口无效。")
-    else:
-        if port != 443:
-            raise DownloadError(f"只允许 HTTPS 443 端口：{url[:120]}")
-        if host not in {_normalise_host(item) for item in allowed_hosts}:
+    if allowed_hosts is not None:
+        allowed = {_normalise_host(item) for item in allowed_hosts}
+        if host not in allowed:
             raise DownloadError(f"下载地址不在允许的主机列表中：{host}")
-
-    if check_dns and not _host_is_public(host, port, allow_private):
-        raise DownloadError(f"拒绝访问私有或回环地址：{host}")
     return url
 
 
+def _strip_sensitive_headers(request: urllib.request.Request) -> None:
+    """Remove credential headers before forwarding a cross-host redirect."""
+    for mapping in (request.headers, request.unredirected_hdrs):
+        for key in list(mapping):
+            if key.lower() in _SENSITIVE_REDIRECT_HEADERS:
+                mapping.pop(key, None)
+
+
 class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Redirect handler that re-validates every Location."""
+    """Redirect handler that validates target URLs and strips credentials on host change."""
 
     max_redirections = 5
 
@@ -323,8 +219,14 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         self._client = client
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
-        self._client.validate_redirect(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        self._client.validate_url(newurl)
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            old_host = _normalise_host(urllib.parse.urlsplit(req.full_url).hostname or "")
+            new_host = _normalise_host(urllib.parse.urlsplit(newurl).hostname or "")
+            if old_host != new_host:
+                _strip_sensitive_headers(redirected)
+        return redirected
 
 
 class HttpClient:
@@ -332,26 +234,22 @@ class HttpClient:
 
     def __init__(
         self,
-        allowed_hosts: Iterable[str] = PROVIDER_HOSTS,
+        allowed_hosts: Iterable[str] | None = None,
         *,
-        strict_redirects: bool = True,
         timeout: float = 20.0,
         retries: int = 1,
-        allow_private: bool = False,
-        check_dns: bool = True,
         segments: int = 4,
         logger: Callable[[str], None] | None = None,
     ) -> None:
-        self.allowed_hosts = frozenset(_normalise_host(item) for item in allowed_hosts)
-        self.strict_redirects = strict_redirects
+        self.allowed_hosts: frozenset[str] | None = (
+            frozenset(_normalise_host(item) for item in allowed_hosts)
+            if allowed_hosts is not None
+            else None
+        )
         self.timeout = timeout
         self.retries = max(0, retries)
-        self.allow_private = allow_private
-        self.check_dns = check_dns
         self.segments = max(0, min(MAX_SEGMENTS, int(segments)))
         self._logger = logger or (lambda _message: None)
-        self._dns_cache: dict[tuple[str, int], tuple[float, bool]] = {}
-        self._dns_lock = threading.Lock()
         self._tls = ssl.create_default_context(purpose=ssl.Purpose.SERVER_AUTH)
         try:
             self._tls.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -360,58 +258,8 @@ class HttpClient:
 
     # -- URL policy -------------------------------------------------
 
-    def _host_ok(self, host: str, port: int) -> bool:
-        if self.allow_private:
-            return True
-        key = (host, port)
-        now = time.monotonic()
-        with self._dns_lock:
-            cached = self._dns_cache.get(key)
-            if cached is not None and cached[0] >= now:
-                return cached[1]
-        try:
-            public = _host_is_public(host, port, False)
-        except DownloadError:
-            public = False
-        with self._dns_lock:
-            self._dns_cache[key] = (now + 300.0, public)
-        return public
-
-    def validate_initial(self, url: str) -> str:
-        validate_url(
-            url,
-            self.allowed_hosts,
-            redirect=False,
-            allow_private=self.allow_private,
-            check_dns=False,
-        )
-        if not self.check_dns:
-            return url
-        parsed = urllib.parse.urlsplit(url)
-        host = _normalise_host(parsed.hostname or "")
-        port = parsed.port or 443
-        if not self._host_ok(host, port):
-            raise DownloadError(f"下载主机无法解析或不是公网地址：{host}")
-        return url
-
-    def validate_redirect(self, url: str) -> str:
-        validate_url(
-            url,
-            self.allowed_hosts,
-            redirect=not self.strict_redirects,
-            allow_private=self.allow_private,
-            check_dns=False,
-        )
-        if not self.check_dns:
-            return url
-        parsed = urllib.parse.urlsplit(url)
-        host = _normalise_host(parsed.hostname or "")
-        port = parsed.port or 443
-        if _is_ip_literal(host) and not self.allow_private:
-            raise DownloadError(f"下载重定向不允许直接使用 IP 地址：{host}")
-        if not self._host_ok(host, port):
-            raise DownloadError(f"下载主机无法解析或不是公网地址：{host}")
-        return url
+    def validate_url(self, url: str) -> str:
+        return validate_url(url, self.allowed_hosts)
 
     # -- Basic requests ---------------------------------------------
 
@@ -438,7 +286,7 @@ class HttpClient:
         headers: dict[str, str] | None = None,
         method: str = "GET",
     ):
-        self.validate_initial(url)
+        self.validate_url(url)
         request = urllib.request.Request(
             url, headers=self._headers(headers), method=method
         )
@@ -457,7 +305,6 @@ class HttpClient:
         for attempt in range(self.retries + 1):
             try:
                 with self.open(url, headers=headers) as response:
-                    self.validate_redirect(response.geturl())
                     length_header = response.headers.get("Content-Length")
                     if length_header:
                         try:
@@ -506,7 +353,7 @@ class HttpClient:
         """
         if data is not None and len(data) > MAX_AUTH_REQUEST_BYTES:
             raise DownloadError("认证请求体过大。")
-        self.validate_initial(url)
+        self.validate_url(url)
         last_error: Exception | None = None
         for attempt in range(self.retries + 1):
             request = urllib.request.Request(
@@ -516,7 +363,6 @@ class HttpClient:
                 with self._build_opener().open(
                     request, timeout=self.timeout
                 ) as response:
-                    self.validate_redirect(response.geturl())
                     length_header = response.headers.get("Content-Length")
                     if length_header:
                         try:
@@ -727,7 +573,6 @@ class HttpClient:
                 if cancel is not None and cancel.is_set():
                     raise CancelledError("下载已取消。")
                 try:
-                    self.validate_initial(url)
                     written = self._stream_to_part(
                         url,
                         part,
@@ -844,7 +689,6 @@ class HttpClient:
             headers["Range"] = f"bytes={existing}-"
 
         with self.open(url, headers=headers) as response:
-            self.validate_redirect(response.geturl())
             status = getattr(response, "status", response.getcode())
             if status == 206:
                 content_range = response.headers.get("Content-Range", "")
@@ -1147,7 +991,6 @@ class HttpClient:
         absolute_start = start + existing
         headers = {"Range": f"bytes={absolute_start}-{end}"}
         with self.open(url, headers=headers) as response:
-            self.validate_redirect(response.geturl())
             status = getattr(response, "status", response.getcode())
             if status == 200:
                 raise _RangeUnsupported("服务器忽略了 Range 请求。")

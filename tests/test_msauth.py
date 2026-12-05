@@ -313,11 +313,12 @@ class MsaAuthTests(unittest.TestCase):
         rendered = repr(account)
         self.assertNotIn("super-secret", rendered)
 
-    def test_auth_hosts_are_not_download_hosts(self) -> None:
-        from mc_launcher.core.net import PROVIDER_HOSTS
+    def test_auth_hosts_are_strictly_pinned(self) -> None:
+        from mc_launcher.core.net import CURSEFORGE_API_HOSTS, UPDATE_HOSTS
 
-        self.assertFalse(AUTH_HOSTS & PROVIDER_HOSTS)
-        client = HttpClient({"example.com"}, check_dns=False, allow_private=True)
+        self.assertTrue(AUTH_HOSTS.isdisjoint(CURSEFORGE_API_HOSTS))
+        self.assertTrue(AUTH_HOSTS.isdisjoint(UPDATE_HOSTS))
+        client = HttpClient({"example.com"})
         with self.assertRaises(DownloadError):
             client.post_form(
                 "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
@@ -507,8 +508,6 @@ class HttpClientPostTests(unittest.TestCase):
 
         client = HttpClient(
             {"login.microsoftonline.com"},
-            check_dns=False,
-            allow_private=True,
             retries=0,
         )
         client._build_opener = lambda: Opener()  # type: ignore[method-assign]
@@ -541,8 +540,6 @@ class HttpClientPostTests(unittest.TestCase):
 
         client = HttpClient(
             {"login.microsoftonline.com"},
-            check_dns=False,
-            allow_private=True,
             retries=0,
         )
         client._build_opener = lambda: Opener()  # type: ignore[method-assign]

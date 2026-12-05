@@ -2,10 +2,8 @@
 
 Two providers are supported:
 
-* ``mojang`` — the official Mojang endpoints, with strict redirects;
-* ``bmclapi`` — the BMCLAPI mirror used by HMCL/PCL in mainland China.  It
-  redirects large files to rotating CDN mirrors, so redirects are allowed to
-  other public HTTPS hosts while initial URLs remain allow-listed.
+* ``mojang`` — the official Mojang endpoints;
+* ``bmclapi`` — the BMCLAPI mirror used in mainland China.
 
 Every provider keeps the original official URL as a fallback, so a broken
 mirror never leaves the user without a download path.
@@ -15,8 +13,6 @@ from __future__ import annotations
 
 import urllib.parse
 from dataclasses import dataclass
-
-from .net import LOADER_HOSTS, MIRROR_HOSTS, OFFICIAL_HOSTS, PROVIDER_HOSTS
 
 _BMCL = "https://bmclapi2.bangbang93.com"
 
@@ -48,9 +44,7 @@ class DownloadSource:
     fabric_meta: str
     forge_maven: str
     forge_promotions: str
-    strict_redirects: bool
     rewrites: tuple[tuple[str, str, str], ...] = ()
-    allowed_hosts: frozenset[str] = PROVIDER_HOSTS
     # Large asset indexes contain thousands of tiny objects.  BMCLAPI's
     # per-request rate limit makes it a poor primary for those, while Mojang's
     # object CDN is usually fast everywhere.  Use the official object host
@@ -95,9 +89,7 @@ def _build_sources() -> dict[str, DownloadSource]:
         fabric_meta="https://meta.fabricmc.net",
         forge_maven="https://maven.minecraftforge.net",
         forge_promotions="https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json",
-        strict_redirects=True,
         rewrites=(),
-        allowed_hosts=frozenset(OFFICIAL_HOSTS | LOADER_HOSTS),
     )
     bmclapi = DownloadSource(
         id="bmclapi",
@@ -108,9 +100,7 @@ def _build_sources() -> dict[str, DownloadSource]:
         fabric_meta=f"{_BMCL}/fabric-meta",
         forge_maven=f"{_BMCL}/maven",
         forge_promotions="https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json",
-        strict_redirects=False,
         rewrites=_BMCL_REWRITES,
-        allowed_hosts=frozenset(OFFICIAL_HOSTS | MIRROR_HOSTS | LOADER_HOSTS),
         asset_official_first=True,
     )
     return {source.id: source for source in (mojang, bmclapi)}
@@ -140,15 +130,3 @@ def source_by_label(label: str) -> DownloadSource:
         if source.name == label:
             return source
     return SOURCES[DEFAULT_SOURCE_ID]
-
-
-def loader_allowed_hosts(source: DownloadSource) -> frozenset[str]:
-    """Hosts a loader install may need, including the BMCLAPI Maven mirror.
-
-    Loader profiles and NeoForge installers deliberately try BMCLAPI first even
-    when the user selected the official Mojang source (the official Fabric /
-    NeoForge Maven hosts are frequently unreachable).  Those requests still go
-    through HTTPS/public-address checks, but the client must allow the mirror
-    host or it would reject our own fallback URL.
-    """
-    return frozenset(set(source.allowed_hosts) | set(MIRROR_HOSTS))
