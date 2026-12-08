@@ -1,12 +1,12 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
 - **更新时间**：2026-12-08（Asia/Shanghai）
-- **当前版本**：`0.13.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`；`0.14.0` 增量 1～3 已在 `solo/*` 堆叠分支完成待审，暂未合入 `main` 与发版）
-- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.13.0` 三阶段增量并发布 `0.13.0`）
-- **发布包**：`release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目；SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`）
+- **当前版本**：`0.14.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.14.0` 三阶段增量并发布 `0.14.0`）
+- **发布包**：`release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目；SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
-- **当前结论**：**292 个单元/UI 冒烟/安全测试通过**（相对 0.13.0 基线 277 项新增 15 项），`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1` 通过；`0.14.0` 增量 1～3 已依次在 `solo/launch-presets-memory` → `solo/content-dependency-resolver` → `solo/settings-page-ui` 落地，待用户评审确认后再合并 `main` 并执行 `0.14.0` 发版。`main` 当前仍为已发布的 `0.13.0`。
+- **当前结论**：**292 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.14.0` 已打包（构建期自动混淆注入 CurseForge API Key 并清理临时文件），包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.14.0` 正常。
 
 > **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.13.0 的详尽实现说明、安全设计详述、历史问题清单、逐版本回归记录及开发者参考（目录结构/CLI/源码构建）已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
@@ -34,7 +34,7 @@
 ### 0.3 新对话接手步骤
 
 1. 整文件读取本文件与 [AGENTS.md](AGENTS.md)（本机私有信息另见 `HANDOFF.local.md`）。
-2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**277 通过** + `compileall` + `ruff` + `preflight`）。
+2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**292 通过** + `compileall` + `ruff` + `preflight`）。
 3. 如需复核实机/CLI 基线，可用：
    - `py .\launcher.py --version` / `--account-info` / `--check-update`
    - `py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --verify 1.20.1`
@@ -57,15 +57,16 @@
 | 0.12.0 | 完成 | 工程稳固与只读更新提醒：`ruff`+`preflight`+`v*` Tag Draft 发版、`core/content/`/`ui/controllers/`/`content_page` 拆解、`UPDATE_HOSTS` 只读更新检查 + 24h 缓存 + `UpdateDialog` + CLI `--check-update` |
 | 0.12.1 | 完成 | 全仓减法重构与交互收口：净删 3,146 行死代码/重复工具/遗留门面、GUI 下载统一收口 `TaskQueue`、移除 `JavaLinksDialog` 与 1,088 行重型重复 CLI（保留 CurseForge 与安全核心） |
 | 0.13.0 | 完成 | 网络安全减法底座（去 DNS/公网 IP 误杀与 6 套 CDN 白名单、跨主机剥离敏感头）、下载页「多线程下载 (1–16)」合并与 UI 干净化、Java 单次确认、CurseForge 构建期混淆注入与完整实网验收 |
+| 0.14.0 | 完成 | 独立「设置」页（启动设置 + 下载设置）、Windows `ctypes` 物理内存探测与 4 套场景预设（含 Java `< 21` ZGC 安全回退与 512 MB 对齐自适应建议内存）、Modrinth/CurseForge 双源 3 层递归前置依赖解析（自动免弹窗批量入队 + 「自定义安装…」逐项勾选与换版本） |
 
-- **测试基线**：**277 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
+- **测试基线**：**292 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
 - **环境要点**：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3 + `--collect-data customtkinter`）；本地另有 Java 8/11/17/22/23/27；公开仓库 remote 为 SSH。
 
 ---
 
 ## 2. 交付物与关键路径
 
-- **发布包**：`release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目；SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
+- **发布包**：`release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目；SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
 - **代码地图**：
   - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`icon_loader.py`、`controllers/`、`pages/`、`dialogs/`）、`mc_launcher/launcher.py`（精简核心 CLI）
   - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`，仅 GUI 层）、`requirements-dev.txt`（`pyinstaller==6.22.3`、`ruff==0.12.0`）、`pyproject.toml`
@@ -85,12 +86,7 @@
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **`0.14.0` 评审与发版收尾（详案见 [docs/roadmap-0.14.0.md](docs/roadmap-0.14.0.md)）**：
-   - 增量 1（`solo/launch-presets-memory`，已完成）：纯标准库 Windows 内存探测 + 4 套启动场景预设 + 综合感知自动/建议内存；
-   - 增量 2（`solo/content-dependency-resolver`，已完成）：Modrinth/CurseForge 双源前置依赖 3 层递归解析（必需/可选拆分、防环、跳过已安装）；
-   - 增量 3（`solo/settings-page-ui`，已完成）：侧边栏独立「设置」页（启动设置 + 下载设置）、内容页自动免弹窗直入队列与「自定义安装…」前置/版本选择窗；
-   - 待用户确认 diff 与本地实测后：更新 `APP_VERSION` / `README.md` / `docs/` → `ci.ps1` → `build.ps1` → `preflight.ps1 -Release` → 合并推送 `main` 与 `v0.14.0` Tag。
-2. **远期候选（`0.15.0` / `1.0.0`）**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
+1. **远期候选（`0.15.0` / `1.0.0`）**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
 
 ### Backlog（触发式评估）
 - **下载体积/压缩优化（不直接上 `lzma`）**：仅当满足以下条件之一再重新评估，届时**优先评估 `zstd` 或 HTTP 层压缩，而不是直接上 `lzma`**：
@@ -102,7 +98,7 @@
 
 ## 4. 最近交接记录
 
-- **2026-12-08 `0.14.0` 增量 1～3 开发完成（未发版，分支 `solo/launch-presets-memory` → `solo/content-dependency-resolver` → `solo/settings-page-ui`）**：
+- **2026-12-08 `0.14.0` 发布**：快进合并 3 个增量（`solo/launch-presets-memory` `34e0a99`、`solo/content-dependency-resolver` `bc44f32`、`solo/settings-page-ui` `cd34dce`），`APP_VERSION` 升至 `0.14.0`，同步 `README.md`、`docs/security.md`、`docs/history.md`、`AGENTS.md` 与 `process.md`；292 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目，SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`），exe 冒烟标题 `Minecraft Launcher 0.14.0`，并推送 `main` 与 `v0.14.0` Tag。
   - 增量 1（`solo/launch-presets-memory`）：新增纯标准库 `core/memory.py`（`ctypes` `GlobalMemoryStatusEx` 探测总/可用内存、512 MB 对齐与 1024–12288 MB 自适应建议内存、系统余量保护与高内存黄字提醒）；扩展 `core/profiles.py`（`LAUNCH_PRESETS` 4 预设 + `custom`、`GlobalLaunchSettings`、Java `< 21` 选 ZGC 自动回退 G1GC、`单版本 > 全局 > 默认` 合并）与 `core/settings.py` 持久化；新增 `tests/test_memory_presets.py`（8 项测试）。
   - 增量 2（`solo/content-dependency-resolver`）：新增纯标准库 `core/content/dependencies.py`（Modrinth/CurseForge 双源 3 层递归解析、`DependencyPolicy`、防环与节点上限、`read_content_sidecar` 已安装跳过、`embedded` 跳过、`incompatible` 提醒与缺版本/URL/SHA-1 优雅降级）、补充 `ModrinthSource.version()` 与 `core/settings.py` 依赖策略持久化；新增 `tests/test_dependencies.py`（6 项测试）。
   - 增量 3（`solo/settings-page-ui`）：侧边栏新增第 5 页 `SettingsPage`（启动设置 + 下载设置，多线程与下载页同步）、新增 `DependencyInstallDialog`（逐项勾选与单前置版本切换）、`LaunchPage` / `LaunchControllerMixin` 联动自动内存与预设启动、`ContentPage` / `ContentInstallMixin` 支持自动免弹窗批量入队与「自定义安装…」；扩充 `tests/test_ui_smoke.py`；292 项测试、`compileall`、`ruff` 与 `preflight` 全绿。
