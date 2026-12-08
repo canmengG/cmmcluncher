@@ -1,12 +1,12 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
 - **更新时间**：2026-12-08（Asia/Shanghai）
-- **当前版本**：`0.14.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
-- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.14.0` 三阶段增量并发布 `0.14.0`）
-- **发布包**：`release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目；SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`）
+- **当前版本**：`0.14.1`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.14.1` 两阶段增量并发布 `0.14.1`）
+- **发布包**：`release\MinecraftLauncher-0.14.1-win64.zip`（21,340,511 字节 / 1021 条目；SHA-256 `0670797A411B37282513557B6B2432D4ECEB8602D42AAFA771C3768976EB3482`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
-- **当前结论**：**292 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.14.0` 已打包（构建期自动混淆注入 CurseForge API Key 并清理临时文件），包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.14.0` 正常。
+- **当前结论**：**295 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.14.1` 已打包（构建期自动混淆注入 CurseForge API Key 并清理临时文件），包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.14.1` 正常。
 
 > **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.13.0 的详尽实现说明、安全设计详述、历史问题清单、逐版本回归记录及开发者参考（目录结构/CLI/源码构建）已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
@@ -34,7 +34,7 @@
 ### 0.3 新对话接手步骤
 
 1. 整文件读取本文件与 [AGENTS.md](AGENTS.md)（本机私有信息另见 `HANDOFF.local.md`）。
-2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**292 通过** + `compileall` + `ruff` + `preflight`）。
+2. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\ci.ps1` 确认基线（**295 通过** + `compileall` + `ruff` + `preflight`）。
 3. 如需复核实机/CLI 基线，可用：
    - `py .\launcher.py --version` / `--account-info` / `--check-update`
    - `py .\launcher.py --game-dir "F:\game\minecraft\mc\.minecraft" --verify 1.20.1`
@@ -58,15 +58,16 @@
 | 0.12.1 | 完成 | 全仓减法重构与交互收口：净删 3,146 行死代码/重复工具/遗留门面、GUI 下载统一收口 `TaskQueue`、移除 `JavaLinksDialog` 与 1,088 行重型重复 CLI（保留 CurseForge 与安全核心） |
 | 0.13.0 | 完成 | 网络安全减法底座（去 DNS/公网 IP 误杀与 6 套 CDN 白名单、跨主机剥离敏感头）、下载页「多线程下载 (1–16)」合并与 UI 干净化、Java 单次确认、CurseForge 构建期混淆注入与完整实网验收 |
 | 0.14.0 | 完成 | 独立「设置」页（启动设置 + 下载设置）、Windows `ctypes` 物理内存探测与 4 套场景预设（含 Java `< 21` ZGC 安全回退与 512 MB 对齐自适应建议内存）、Modrinth/CurseForge 双源 3 层递归前置依赖解析（自动免弹窗批量入队 + 「自定义安装…」逐项勾选与换版本） |
+| 0.14.1 | 完成 | 5 项 GC 预设改名（兼容旧配置）、文档化 Win32 免 UAC 物理内存整理（启动前自动整理 + 设置页「立即优化内存」）与可用内存软预留修正；精简启动页为 1 行只读摘要（仅 Java 异常时高亮并显示快捷跳转），设置页合并自动/手动 Java、默认开启版本隔离与内存优化 |
 
-- **测试基线**：**292 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
+- **测试基线**：**295 个单元测试通过**，`compileall` 与 `ruff check` 通过；`scripts/preflight.ps1` 通过，GUI 层使用 `requirements.txt` 固定的 `customtkinter==5.2.2` 与 `pillow==12.0.0`（`core/` 与 CLI 保持 100% 纯标准库）。
 - **环境要点**：`py` 3.13.9；打包用 `.venv\Scripts\python.exe`（PyInstaller 6.22.3 + `--collect-data customtkinter`）；本地另有 Java 8/11/17/22/23/27；公开仓库 remote 为 SSH。
 
 ---
 
 ## 2. 交付物与关键路径
 
-- **发布包**：`release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目；SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
+- **发布包**：`release\MinecraftLauncher-0.14.1-win64.zip`（21,340,511 字节 / 1021 条目；SHA-256 `0670797A411B37282513557B6B2432D4ECEB8602D42AAFA771C3768976EB3482`；onedir 须保留 `_internal/`）；旧版 zip 保留在 `release/`。
 - **代码地图**：
   - 入口与 UI：`launcher.py`、`mc_launcher/__init__.py`、`mc_launcher/ui/`（`theme.py`、`window.py`、`icon_loader.py`、`controllers/`、`pages/`、`dialogs/`）、`mc_launcher/launcher.py`（精简核心 CLI）
   - 依赖与打包：`requirements.txt`（`customtkinter==5.2.2`、`pillow==12.0.0`，仅 GUI 层）、`requirements-dev.txt`（`pyinstaller==6.22.3`、`ruff==0.12.0`）、`pyproject.toml`
@@ -86,11 +87,7 @@
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **`0.14.1`（增量 1～2 已在 `solo/*` 分支开发并验收完成，待用户确认后合并 `main` 并执行发版门禁，详案见 [docs/roadmap-0.14.1.md](docs/roadmap-0.14.1.md)）**：
-   - 增量 1（`solo/gc-presets-mem-opt`，已完成）：GC 预设 5 项改名（兼容旧配置）、文档化 Win32 免 UAC 物理内存整理 + 自动内存软预留修正；
-   - 增量 2（`solo/launch-settings-merge`，已完成）：启动页精简（1 行摘要 + Java 异常快捷跳转）、设置页合并 Java（自动默认 + 下拉/浏览双选）/ 内存优化双触发 / 默认开启版本隔离。
-   - 待确认：用户审阅 diff 并手工实测 `py .\launcher.py` 后，升 `APP_VERSION = "0.14.1"`、同步文档、执行发版门禁并推送 `main` 与 `v0.14.1` Tag。
-2. **远期候选（`0.15.0` / `1.0.0`）**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
+1. **远期候选（`0.15.0` / `1.0.0`）**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
 
 ### Backlog（触发式评估）
 - **下载体积/压缩优化（不直接上 `lzma`）**：仅当满足以下条件之一再重新评估，届时**优先评估 `zstd` 或 HTTP 层压缩，而不是直接上 `lzma`**：
@@ -102,7 +99,7 @@
 
 ## 4. 最近交接记录
 
-- **2026-12-08 `0.14.1` 增量 1～2 开发完成（待用户确认合并与发版，当前分支 `solo/launch-settings-merge`，295 测试全绿）**：
+- **2026-12-08 `0.14.1` 发布**：快进合并 2 个增量（`solo/gc-presets-mem-opt` `f253f7e`、`solo/launch-settings-merge` `04bd83e`），`APP_VERSION` 升至 `0.14.1`，同步 `README.md`、`docs/security.md`、`docs/history.md`、`AGENTS.md` 与 `process.md`；295 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.14.1-win64.zip`（21,340,511 字节 / 1021 条目，SHA-256 `0670797A411B37282513557B6B2432D4ECEB8602D42AAFA771C3768976EB3482`），exe 冒烟标题 `Minecraft Launcher 0.14.1`，并推送 `main` 与 `v0.14.1` Tag。
   - 增量 1（`solo/gc-presets-mem-opt`）：`core/profiles.py` 升级 5 项 GC 预设（`g1gc`/`g1gc_aikar`/`zgc`/`parallel`/`custom`，兼容旧 `balanced`/`modpack`/`lightweight`）并扩展 `GlobalLaunchSettings.memory_optimize_on_launch`；`core/memory.py` 新增纯标准库文档化 Win32 免 UAC 工作集整理 `optimize_system_memory` 与 `MemoryOptimizationResult`，修正 `available_reserve_mb` 软预留阶梯（≤8 GB 留 1536 MB、>8 GB 留 2048 MB）；`core/settings.py` 持久化 `memory_optimize_on_launch` 与 `auto_java`（兼容 `java_manual`）；扩充 `tests/test_memory_presets.py`（`ci.ps1` 294 测试全绿）。
   - 增量 2（`solo/launch-settings-merge`）：精简 `LaunchPage` 移除旧运行环境控件，保留目录/版本、账户与极简 1 行只读环境摘要（仅 Java 异常时高亮并展示「前往设置 / 获取 Java…」）；`SettingsPage` 改名「GC 预设」5 项并合入「自动选择 Java + 已检测下拉/浏览/重新检测/获取 Java…」、默认开启且不随切原版自动取消的「版本隔离 + 实际游戏目录」及「立即优化内存 / 启动前自动整理系统内存」双触发；`LaunchControllerMixin` 启动前执行物理内存整理后重算自动内存并输出日志；扩充 `tests/test_ui_smoke.py`（`ci.ps1` **295 测试**、`compileall`、`ruff` 与 `preflight` 全绿）。
 - **2026-12-08 `0.14.0` 发布**：快进合并 3 个增量（`solo/launch-presets-memory` `34e0a99`、`solo/content-dependency-resolver` `bc44f32`、`solo/settings-page-ui` `cd34dce`），`APP_VERSION` 升至 `0.14.0`，同步 `README.md`、`docs/security.md`、`docs/history.md`、`AGENTS.md` 与 `process.md`；292 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目，SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`），exe 冒烟标题 `Minecraft Launcher 0.14.0`，并推送 `main` 与 `v0.14.0` Tag。
