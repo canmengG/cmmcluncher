@@ -1,12 +1,12 @@
 # 任务交接：Minecraft 本地启动器 + 下载器 + 内容中心
 
-- **更新时间**：2026-12-05（Asia/Shanghai）
-- **当前版本**：`0.13.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`）
+- **更新时间**：2026-12-08（Asia/Shanghai）
+- **当前版本**：`0.13.0`（唯一版本号来源：`mc_launcher/__init__.py` 的 `APP_VERSION`；`0.14.0` 增量 1～3 已在 `solo/*` 堆叠分支完成待审，暂未合入 `main` 与发版）
 - **当前模式**：单代理 A（Antigravity 独立，2026-11-29 起；`main` 已合入 `0.13.0` 三阶段增量并发布 `0.13.0`）
 - **发布包**：`release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目；SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`）
 - **工作区与仓库**：`F:\project\mclunch` | <https://github.com/canmengG/cmmcluncher>（`main`）
 - **测试游戏目录**：`F:\game\minecraft\mc\.minecraft`（本机验收目录，用户授权修改）
-- **当前结论**：**277 个单元/UI 冒烟/安全测试通过**，`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过；`0.13.0` 已打包（构建期自动混淆注入 CurseForge API Key 并清理临时文件），包内 `README.md` 与仓库逐字节一致，exe 冒烟标题 `Minecraft Launcher 0.13.0` 正常。微软 allowlist 与 CurseForge 全链路实网验收均已通过。
+- **当前结论**：**292 个单元/UI 冒烟/安全测试通过**（相对 0.13.0 基线 277 项新增 15 项），`compileall`、`ruff`、`ci.ps1` 与 `scripts/preflight.ps1` 通过；`0.14.0` 增量 1～3 已依次在 `solo/launch-presets-memory` → `solo/content-dependency-resolver` → `solo/settings-page-ui` 落地，待用户评审确认后再合并 `main` 并执行 `0.14.0` 发版。`main` 当前仍为已发布的 `0.13.0`。
 
 > **说明**：本文件已精简至 `< 250` 行，可直接整文件读取；0.1.x–0.13.0 的详尽实现说明、安全设计详述、历史问题清单、逐版本回归记录及开发者参考（目录结构/CLI/源码构建）已无损归档至 [docs/history.md](docs/history.md)。本机私有交接见 `HANDOFF.local.md`（已 gitignore）。
 
@@ -85,10 +85,11 @@
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **`0.14.0`（已规划，详案见 [docs/roadmap-0.14.0.md](docs/roadmap-0.14.0.md)）**：
-   - 增量 1（`solo/launch-presets-memory`）：纯标准库 Windows 内存探测 + 4 套启动场景预设 + 综合感知自动/建议内存；
-   - 增量 2（`solo/content-dependency-resolver`）：Modrinth/CurseForge 双源前置依赖 3 层递归解析（必需/可选拆分、防环、跳过已安装）；
-   - 增量 3（`solo/settings-page-ui`）：侧边栏独立「设置」页（启动设置 + 下载设置）、内容页自动免弹窗直入队列与「自定义安装…」前置/版本选择窗。
+1. **`0.14.0` 评审与发版收尾（详案见 [docs/roadmap-0.14.0.md](docs/roadmap-0.14.0.md)）**：
+   - 增量 1（`solo/launch-presets-memory`，已完成）：纯标准库 Windows 内存探测 + 4 套启动场景预设 + 综合感知自动/建议内存；
+   - 增量 2（`solo/content-dependency-resolver`，已完成）：Modrinth/CurseForge 双源前置依赖 3 层递归解析（必需/可选拆分、防环、跳过已安装）；
+   - 增量 3（`solo/settings-page-ui`，已完成）：侧边栏独立「设置」页（启动设置 + 下载设置）、内容页自动免弹窗直入队列与「自定义安装…」前置/版本选择窗；
+   - 待用户确认 diff 与本地实测后：更新 `APP_VERSION` / `README.md` / `docs/` → `ci.ps1` → `build.ps1` → `preflight.ps1 -Release` → 合并推送 `main` 与 `v0.14.0` Tag。
 2. **远期候选（`0.15.0` / `1.0.0`）**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
 
 ### Backlog（触发式评估）
@@ -101,6 +102,10 @@
 
 ## 4. 最近交接记录
 
+- **2026-12-08 `0.14.0` 增量 1～3 开发完成（未发版，分支 `solo/launch-presets-memory` → `solo/content-dependency-resolver` → `solo/settings-page-ui`）**：
+  - 增量 1（`solo/launch-presets-memory`）：新增纯标准库 `core/memory.py`（`ctypes` `GlobalMemoryStatusEx` 探测总/可用内存、512 MB 对齐与 1024–12288 MB 自适应建议内存、系统余量保护与高内存黄字提醒）；扩展 `core/profiles.py`（`LAUNCH_PRESETS` 4 预设 + `custom`、`GlobalLaunchSettings`、Java `< 21` 选 ZGC 自动回退 G1GC、`单版本 > 全局 > 默认` 合并）与 `core/settings.py` 持久化；新增 `tests/test_memory_presets.py`（8 项测试）。
+  - 增量 2（`solo/content-dependency-resolver`）：新增纯标准库 `core/content/dependencies.py`（Modrinth/CurseForge 双源 3 层递归解析、`DependencyPolicy`、防环与节点上限、`read_content_sidecar` 已安装跳过、`embedded` 跳过、`incompatible` 提醒与缺版本/URL/SHA-1 优雅降级）、补充 `ModrinthSource.version()` 与 `core/settings.py` 依赖策略持久化；新增 `tests/test_dependencies.py`（6 项测试）。
+  - 增量 3（`solo/settings-page-ui`）：侧边栏新增第 5 页 `SettingsPage`（启动设置 + 下载设置，多线程与下载页同步）、新增 `DependencyInstallDialog`（逐项勾选与单前置版本切换）、`LaunchPage` / `LaunchControllerMixin` 联动自动内存与预设启动、`ContentPage` / `ContentInstallMixin` 支持自动免弹窗批量入队与「自定义安装…」；扩充 `tests/test_ui_smoke.py`；292 项测试、`compileall`、`ruff` 与 `preflight` 全绿。
 - **2026-12-05 `0.13.0` 发布**：合并 3 个增量（`solo/net-security-slim` `af5cb20`、`solo/ui-download-polish` `94ad431`、`solo/curseforge-builtin` `adf42d7`），`APP_VERSION` 升至 `0.13.0` 并刷新 4 张脱敏截图；277 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.13.0-win64.zip`（21,279,005 字节 / 1021 条目，SHA-256 `AA128B2EC3BA72FCA6591447EB9C48B6F13A4897A8C5F6105A0041FC960A0854`），exe 冒烟标题 `Minecraft Launcher 0.13.0`；完成 CurseForge 分类/搜索/版本/整合包批量解析/图标/JEI Mod SHA-1 实网验收。
 - **2026-12-05 `solo/curseforge-builtin`（0.13.0 增量 3：CurseForge 构建期混淆注入与 UI 收口）**：新增纯标准库 `core/cf_key.py`（随机掩码 SHA-256 计数流 XOR 混淆 + `explicit > env > _cf_builtin > .env.local` 优先级解析 + `--emit-builtin` / `--clean-builtin`）；接入 `build.ps1`（构建前注入 + `--hidden-import` + `finally` 清理）、`.github/workflows/release.yml`（`CURSEFORGE_API_KEY` Secret）、`.gitignore` 与 `scripts/preflight.ps1`（禁入库 `.env.local`/`_cf_builtin.py` + bcrypt Key 防泄露扫描）；删除 `CurseForgeKeyDialog` 与内容页「CurseForge Key…」按钮，并将内置 Key 加入崩溃诊断脱敏清单；新增 `tests/test_cf_key.py`（5 项测试）。
 - **2026-12-05 `solo/ui-download-polish`（0.13.0 增量 2：多线程合并 + UI 干净化 + Java 单次确认）**：下载页将「文件并发」与「大文件分段」合并为单一步进器「多线程下载」（1–16，默认 8；1 关闭分段，>1 自动推导 `segments=min(4, N)`，`taskqueue.py` 并发上限同步放宽至 16）；清理 5 处冗余解释文案与内容页筛选卡底部提示（侧边栏顶部改简洁 `v<版本>`、删底部 `SHA-1 · 主机白名单`、删下载页源说明与安全横幅、删内容页顶栏提示与队列页副标题）；简化 `JavaRuntimeDialog` 去掉强制复选框改为单次汇总弹窗确认；补充 `tests/test_ui_smoke.py` 断言。

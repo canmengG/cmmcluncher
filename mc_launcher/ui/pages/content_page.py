@@ -74,6 +74,8 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         self._search_gen = 0
         self._version_gen = 0
         self._inspect_gen = 0
+        self._dep_gen = 0
+        self._dep_dialog = None
         self._search_after: str | None = None
         self._projects: list[ContentProject] = []
         self._project_map: dict[str, ContentProject] = {}
@@ -498,6 +500,15 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
             anchor="w",
         )
         self.status_label.grid(row=0, column=0, sticky="ew")
+        self.custom_install_button = make_button(
+            actions,
+            "自定义安装…",
+            self._custom_install_selected,
+            font_family=self.font,
+            width=112,
+        )
+        self.custom_install_button.grid(row=0, column=1, padx=(8, 0))
+        self.custom_install_button.configure(state="disabled")
         self.install_button = make_button(
             actions,
             "下载并安装",
@@ -506,7 +517,7 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
             font_family=self.font,
             width=116,
         )
-        self.install_button.grid(row=0, column=1, padx=(8, 0))
+        self.install_button.grid(row=0, column=2, padx=(8, 0))
         self.install_button.configure(state="disabled")
 
     def refresh_theme(self) -> None:
@@ -520,6 +531,13 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
                     self.tree.item(iid, image=placeholder)
             if hasattr(self, "detail_icon_label"):
                 self._set_detail_icon(self._selected_project)
+        if self._dep_dialog is not None:
+            try:
+                if self._dep_dialog.winfo_exists():
+                    self._dep_dialog.destroy()
+            except tk.TclError:
+                pass
+            self._dep_dialog = None
         if hasattr(self, "installed_panel"):
             self.installed_panel.refresh_theme()
 
@@ -597,6 +615,13 @@ class ContentPage(ContentBrowserMixin, ContentInstallMixin, ctk.CTkFrame):
         if hasattr(self, "_tree_images"):
             self._tree_images.clear()
         self._detail_icon_image = None
+        if self._dep_dialog is not None:
+            try:
+                if self._dep_dialog.winfo_exists():
+                    self._dep_dialog.destroy()
+            except tk.TclError:
+                pass
+            self._dep_dialog = None
         if hasattr(self, "installed_panel"):
             self.installed_panel.shutdown()
         if self._search_after is not None:

@@ -743,10 +743,17 @@ class ContentBrowserMixin:
             title = self._dep_titles.get(dependency.project_id, dependency.project_id)
             parts.append(f"{dependency.type_label} {title}")
         suffix = " …" if len(version.dependencies) > 8 else ""
-        self.deps_var.set(
-            "依赖：" + "，".join(parts) + suffix
-            + "（只展示依赖，不自动递归下载）"
+        req_mode = (
+            self.app.current_dep_required_mode()
+            if hasattr(self.app, "current_dep_required_mode")
+            else "auto"
         )
+        mode_note = (
+            "（安装时将按设置自动解析前置）"
+            if req_mode == "auto"
+            else "（已设为跳过前置，可通过「自定义安装…」手动勾选）"
+        )
+        self.deps_var.set("依赖：" + "，".join(parts) + suffix + mode_note)
         self.deps_label.grid()
 
     def _load_dependency_titles(self, generation: int, version: ContentVersion | None) -> None:
@@ -850,4 +857,9 @@ class ContentBrowserMixin:
             except LauncherError:
                 enabled = False
         self.install_button.configure(state="normal" if enabled else "disabled")
+        if hasattr(self, "custom_install_button"):
+            custom_ok = enabled and self._type_id() != "modpack"
+            self.custom_install_button.configure(
+                state="normal" if custom_ok else "disabled"
+            )
 

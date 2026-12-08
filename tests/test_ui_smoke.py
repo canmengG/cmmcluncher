@@ -13,8 +13,18 @@ from pathlib import Path
 from unittest import mock
 
 from mc_launcher.core.cache import CATEGORY_ORDER
-from mc_launcher.core.content import ContentProject, ContentSearchResult
+from mc_launcher.core.content import (
+    ContentFile,
+    ContentProject,
+    ContentSearchResult,
+    ContentVersion,
+    DependencyResolutionResult,
+    ResolvedDependency,
+    build_content_plan,
+)
+from mc_launcher.core.content.models import ContentDependency
 from mc_launcher.core.diagnostics import diagnose_crash
+from mc_launcher.core.memory import SystemMemoryInfo
 from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
 from mc_launcher.core.models import LaunchPlan
 from mc_launcher.core.paths import ensure_game_root
@@ -29,6 +39,7 @@ from mc_launcher.core.version import list_versions
 from mc_launcher.ui.dialogs import (
     CacheDialog,
     CrashDiagnosticsDialog,
+    DependencyInstallDialog,
     JavaRuntimeDialog,
     MicrosoftLoginDialog,
     UpdateDialog,
@@ -117,8 +128,8 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     self.assertEqual(app.dl_loader_var.get(), "NeoForge")
                     self.assertFalse(app._log_expanded)
 
-                    # Switch across all 4 sidebar pages
-                    for page in ("download", "content", "queue", "launch"):
+                    # Switch across all 5 sidebar pages
+                    for page in ("download", "content", "queue", "settings", "launch"):
                         app.show_page(page)
                         app.update()
                         self.assertEqual(app._current_page, page)
@@ -431,7 +442,7 @@ class LauncherUiSmokeTests(unittest.TestCase):
 
                     for mode in ("light", "dark", "light"):
                         app.set_appearance_mode(mode, save=False)
-                        for page in ("launch", "download", "content", "queue"):
+                        for page in ("launch", "download", "content", "queue", "settings"):
                             app.show_page(page)
                             app.update()
                         self.assertEqual(app.appearance_mode, mode)
@@ -490,6 +501,209 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     dlg._on_close()
                     app.update()
                     self.assertIsNone(app._update_dialog)
+                finally:
+                    self._destroy_app(app)
+
+    def test_settings_page_persistence_memory_sync_and_dependency_flows(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            with (
+                self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}),
+                mock.patch(
+                    "mc_launcher.ui.window.detect_system_memory",
+                    return_value=SystemMemoryInfo(total_mb=16384, available_mb=12288),
+                ),
+            ):
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    app.update()
+
+                    # 1. Settings page controls, memory banner, and config persistence
+                    app.show_page("settings")
+                    app.update()
+                    self.assertIn("16.0 GB", app.settings_page.mem_summary_var.get())
+                    self.assertIn("自动分配", app.memory_hint_var.get())
+
+                    app.launch_preset_label_var.set("模组 / 整合包优化")
+                    app.settings_page._on_preset_selected("模组 / 整合包优化")
+                    app.auto_memory_var.set(False)
+                    app.settings_page._on_auto_memory_toggle()
+                    app.settings_page._on_apply_recommended()
+                    app.dep_required_label_var.set("自动下载")
+                    app.dep_optional_label_var.set("安装时勾选")
+                    app.auto_select_best_version_var.set(False)
+                    app.dep_max_depth_var.set("4")
+                    app.threads_var.set("12")
+                    app._on_settings_changed()
+                    app.update()
+
+                    saved = json.loads(app._config_file().read_text(encoding="utf-8"))
+                    self.assertEqual(saved["launch_preset"], "modpack")
+                    self.assertFalse(saved["auto_memory"])
+                    self.assertEqual(saved["dep_required_mode"], "auto")
+                    self.assertEqual(saved["dep_optional_mode"], "ask")
+                    self.assertFalse(saved["auto_select_best_version"])
+                    self.assertEqual(saved["dep_max_depth"], 4)
+                    self.assertEqual(saved["threads"], 12)
+                    self.assertEqual(app._threads_value(), 12)
+
+                    # 2. DependencyInstallDialog open, switch dependency version, confirm & close
+                    root_proj = ContentProject(
+                        id="sodium",
+                        slug="sodium",
+                        title="Sodium",
+                        description="",
+                        author="jellysquid3",
+                        project_type="mod",
+                        categories=(),
+                        downloads=100,
+                        follows=10,
+                        date_modified=None,
+                        source="modrinth",
+                    )
+                    dep_proj = ContentProject(
+                        id="fabric-api",
+                        slug="fabric-api",
+                        title="Fabric API",
+                        description="",
+                        author="modmuss50",
+                        project_type="mod",
+                        categories=(),
+                        downloads=200,
+                        follows=20,
+                        date_modified=None,
+                        source="modrinth",
+                    )
+                    root_ver = ContentVersion(
+                        id="v-sod",
+                        project_id="sodium",
+                        version_number="0.5.8",
+                        name="0.5.8",
+                        game_versions=("1.20.1",),
+                        loaders=("fabric",),
+                        version_type="release",
+                        date_published=None,
+                        downloads=100,
+                        files=(
+                            ContentFile(
+                                filename="sodium-0.5.8.jar",
+                                url="https://cdn.modrinth.com/data/sodium/sodium-0.5.8.jar",
+                                size=512,
+                                sha1="a" * 40,
+                                primary=True,
+                            ),
+                        ),
+                        dependencies=(
+                            ContentDependency(project_id="fabric-api", dependency_type="required"),
+                        ),
+                    )
+                    dep_v1 = ContentVersion(
+                        id="v-fapi-1",
+                        project_id="fabric-api",
+                        version_number="0.92.0",
+                        name="0.92.0",
+                        game_versions=("1.20.1",),
+                        loaders=("fabric",),
+                        version_type="release",
+                        date_published=None,
+                        downloads=200,
+                        files=(
+                            ContentFile(
+                                filename="fabric-api-0.92.0.jar",
+                                url="https://cdn.modrinth.com/data/fapi/fabric-api-0.92.0.jar",
+                                size=1024,
+                                sha1="b" * 40,
+                                primary=True,
+                            ),
+                        ),
+                    )
+                    dep_v2 = ContentVersion(
+                        id="v-fapi-2",
+                        project_id="fabric-api",
+                        version_number="0.91.0",
+                        name="0.91.0",
+                        game_versions=("1.20.1",),
+                        loaders=("fabric",),
+                        version_type="release",
+                        date_published=None,
+                        downloads=150,
+                        files=(
+                            ContentFile(
+                                filename="fabric-api-0.91.0.jar",
+                                url="https://cdn.modrinth.com/data/fapi/fabric-api-0.91.0.jar",
+                                size=1000,
+                                sha1="c" * 40,
+                                primary=True,
+                            ),
+                        ),
+                    )
+                    root_plan = build_content_plan(
+                        root_proj, root_ver, root_ver.primary_file, mc_root, "mod"
+                    )
+                    dep_plan = build_content_plan(
+                        dep_proj, dep_v1, dep_v1.primary_file, mc_root, "mod"
+                    )
+                    res = DependencyResolutionResult(
+                        root_project=root_proj,
+                        root_version=root_ver,
+                        root_plan=root_plan,
+                        dependencies=[
+                            ResolvedDependency(
+                                project_id="fabric-api",
+                                dependency_type="required",
+                                depth=1,
+                                parent_project_id="sodium",
+                                project=dep_proj,
+                                selected_version=dep_v1,
+                                available_versions=(dep_v1, dep_v2),
+                                plan=dep_plan,
+                                selected=True,
+                            )
+                        ],
+                    )
+                    picked: list = []
+                    dlg = DependencyInstallDialog(
+                        app,
+                        result=res,
+                        game_dir=mc_root,
+                        content_type="mod",
+                        target_dir=mc_root / "mods",
+                        world_dir=None,
+                        on_confirm=lambda plans: picked.extend(plans),
+                    )
+                    app.update()
+                    self.assertTrue(dlg.winfo_exists())
+                    self.assertIn("1 个前置", dlg.summary_var.get())
+                    # Switch dependency version to 0.91.0
+                    dlg._rows[0].ver_var.set(dlg._rows[0].labels[1])
+                    dlg._on_dep_version_change(dlg._rows[0])
+                    self.assertEqual(dlg._rows[0].current_plan.version.id, "v-fapi-2")
+                    dlg._confirm()
+                    app.update()
+                    self.assertEqual(len(picked), 2)
+                    self.assertEqual(picked[1].version.id, "v-fapi-2")
+
+                    # 3. Auto mode no-popup batch enqueue smoke
+                    app.auto_select_best_version_var.set(True)
+                    app.dep_optional_label_var.set("不下载")
+                    enqueued_titles: list[str] = []
+                    with mock.patch.object(
+                        app,
+                        "enqueue_content_install",
+                        side_effect=lambda plan, **kw: enqueued_titles.append(plan.project.title),
+                    ):
+                        app.content_page._handle_dependency_result(
+                            res,
+                            game_dir=mc_root,
+                            content_type="mod",
+                            target_dir=mc_root / "mods",
+                            world_dir=None,
+                            force_dialog=False,
+                        )
+                    self.assertEqual(enqueued_titles, ["Sodium", "Fabric API"])
+                    self.assertIn("Sodium + 1 个前置", app.content_page.status_var.get())
                 finally:
                     self._destroy_app(app)
 

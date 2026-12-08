@@ -24,6 +24,7 @@ from ...core.diagnostics import (
 from ...core.errors import LauncherError
 from ...core.java import discover_java, pick_java, probe_java, required_java_major
 from ...core.launch import build_launch_plan, cleanup_plan, start_game, stop_game
+from ...core.memory import is_modded_loader
 from ...core.models import (
     GameRoot,
     JavaRuntime,
@@ -43,6 +44,7 @@ from ...core.paths import (
     version_game_dir,
 )
 from ...core.profiles import (
+    LAUNCH_PRESETS,
     VersionProfile,
     load_version_profile,
     resolve_profile_launch_options,
@@ -282,6 +284,8 @@ class LaunchControllerMixin:
             f"隔离：{isolated_text}{jar_state}"
         )
         self.version_hint_label.configure(text_color=MUTED)
+        self._current_version_loader = loader
+        self.sync_memory_ui()
 
         detected = has_isolated_game_data(summary)
         if not self._isolation_manual:
@@ -559,15 +563,30 @@ class LaunchControllerMixin:
         except LauncherError as exc:
             messagebox.showerror("玩家名无效", str(exc), parent=self)
             return
+        global_settings = self.global_launch_settings()
         try:
-            default_memory = int(self.memory_var.get())
-            if not 512 <= default_memory <= 65536:
-                raise ValueError
-        except ValueError:
-            messagebox.showerror(
-                "内存设置无效", "内存需为 512 到 65536 之间的整数 MB。", parent=self
-            )
+            global_settings = global_settings.validated()
+        except LauncherError as exc:
+            messagebox.showerror("全局启动设置无效", str(exc), parent=self)
             return
+
+        if global_settings.auto_memory:
+            try:
+                default_memory = int(self.memory_var.get())
+                if not 512 <= default_memory <= 65536:
+                    default_memory = 2048
+            except ValueError:
+                default_memory = 2048
+        else:
+            try:
+                default_memory = int(self.memory_var.get())
+                if not 512 <= default_memory <= 65536:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror(
+                    "内存设置无效", "内存需为 512 到 65536 之间的整数 MB。", parent=self
+                )
+                return
 
         active_profile = (
             self._version_profile if self._version_profile.enabled else VersionProfile()
@@ -622,6 +641,8 @@ class LaunchControllerMixin:
                 "warning",
             )
 
+        self.refresh_system_memory(redetect=True)
+        preset_warnings: list[str] = []
         try:
             options = resolve_profile_launch_options(
                 username=username,
@@ -629,6 +650,11 @@ class LaunchControllerMixin:
                 default_memory_mb=default_memory,
                 isolated=bool(self.isolation_var.get()),
                 profile=self._version_profile,
+                global_settings=global_settings,
+                java_major=runtime.major,
+                system_memory=self._system_memory,
+                is_modded=is_modded_loader(self._current_version_loader),
+                warnings_out=preset_warnings,
                 account=account,
             )
         except LauncherError as exc:
@@ -645,11 +671,19 @@ class LaunchControllerMixin:
         account_text = (
             f"微软账户：{username}" if account is not None else f"玩家：{username}"
         )
+        preset_info = LAUNCH_PRESETS[global_settings.preset]
+        mem_mode = (
+            "单版本覆盖"
+            if active_profile.enabled and active_profile.memory_mb is not None
+            else ("自动分配" if global_settings.auto_memory else "手动")
+        )
         self._append_log(
             f"准备启动 {self.selected_version.version_id}"
-            f"（{account_text}，内存：{options.memory_mb} MB）",
+            f"（{account_text}，内存：{options.memory_mb} MB/{mem_mode}，预设：{preset_info.label}）",
             "info",
         )
+        for warn in preset_warnings:
+            self._append_log(warn, "warning")
         if active_profile.enabled:
             self._append_log(active_profile.summary_text(), "muted")
         root = self.root_info

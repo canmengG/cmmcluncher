@@ -238,10 +238,11 @@ class LaunchPage(ctk.CTkFrame):
             runtime_row,
             owner.memory_var,
             from_=512,
-            to=32768,
+            to=65536,
             increment=512,
             entry_width=64,
             font_family=self._font,
+            command=owner._on_manual_memory_change,
         )
         owner.memory_spin.pack(side="left")
         make_label(
@@ -257,6 +258,18 @@ class LaunchPage(ctk.CTkFrame):
         )
         owner.isolation_check.pack(side="left")
 
+        owner.memory_hint_label = make_label(
+            env_body,
+            textvariable=owner.memory_hint_var,
+            font_family=self._font,
+            size=11,
+            text_color=MUTED,
+            wraplength=760,
+            justify="left",
+            anchor="w",
+        )
+        owner.memory_hint_label.grid(row=6, column=1, columnspan=2, sticky="w", pady=(2, 0))
+
         owner.game_dir_hint_label = make_label(
             env_body,
             textvariable=owner.game_dir_hint_var,
@@ -265,7 +278,7 @@ class LaunchPage(ctk.CTkFrame):
             text_color=MUTED,
             anchor="w",
         )
-        owner.game_dir_hint_label.grid(row=6, column=1, columnspan=2, sticky="w", pady=(4, 0))
+        owner.game_dir_hint_label.grid(row=7, column=1, columnspan=2, sticky="w", pady=(4, 0))
 
         # Spacer pushes the launch action bar cleanly toward the bottom
         spacer = ctk.CTkFrame(self, fg_color="transparent")

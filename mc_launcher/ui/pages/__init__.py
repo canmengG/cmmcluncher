@@ -5,6 +5,7 @@ from .download_page import DownloadPage
 from .installed_panel import InstalledContentPanel
 from .launch_page import LaunchPage
 from .queue_page import QueuePage
+from .settings_page import SettingsPage
 
 __all__ = [
     "ContentPage",
@@ -12,4 +13,5 @@ __all__ = [
     "InstalledContentPanel",
     "LaunchPage",
     "QueuePage",
+    "SettingsPage",
 ]

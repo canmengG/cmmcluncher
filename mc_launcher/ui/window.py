@@ -17,6 +17,12 @@ from tkinter import messagebox
 import customtkinter as ctk
 
 from .. import APP_NAME, APP_VERSION
+from ..core.content import (
+    DependencyPolicy,
+    clamp_dep_max_depth,
+    normalize_dep_optional_mode,
+    normalize_dep_required_mode,
+)
 from ..core.diagnostics import (
     CrashReport,
 )
@@ -29,6 +35,13 @@ from ..core.manifest import (
     KIND_LABELS,
     Manifest,
     RemoteVersion,
+)
+from ..core.memory import (
+    SystemMemoryInfo,
+    detect_system_memory,
+    is_modded_loader,
+    memory_warning_text,
+    recommend_memory_mb,
 )
 from ..core.mirrors import (
     DEFAULT_SOURCE_ID,
@@ -48,7 +61,10 @@ from ..core.msauth import (
     save_account,
 )
 from ..core.profiles import (
+    DEFAULT_LAUNCH_PRESET,
+    GlobalLaunchSettings,
     VersionProfile,
+    normalize_launch_preset,
 )
 from ..core.settings import (
     auto_check_updates_enabled,
@@ -73,7 +89,15 @@ from .dialogs import (
     VersionManagerDialog,
     VersionProfileDialog,
 )
-from .pages import ContentPage, DownloadPage, LaunchPage, QueuePage
+from .pages import ContentPage, DownloadPage, LaunchPage, QueuePage, SettingsPage
+from .pages.settings_page import (
+    LABEL_TO_OPTIONAL_MODE,
+    LABEL_TO_PRESET,
+    LABEL_TO_REQUIRED_MODE,
+    OPTIONAL_MODE_LABELS,
+    PRESET_LABELS,
+    REQUIRED_MODE_LABELS,
+)
 from .theme import (
     ACCENT,
     ACCENT_SOFT,
@@ -94,6 +118,7 @@ from .theme import (
     SIDEBAR,
     SUBTLE,
     TEXT,
+    YELLOW,
     apply_ttk_styles,
     apply_window_icon,
     choose_font,
@@ -118,6 +143,7 @@ NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("download", "⬇", "下载 / 安装"),
     ("content", "◈", "内容 / 资源"),
     ("queue", "≡", "下载队列"),
+    ("settings", "⚙", "设置"),
 )
 
 
@@ -200,6 +226,8 @@ class LauncherApp(
         self._version_dialog: VersionManagerDialog | None = None
         self._profile_dialog: VersionProfileDialog | None = None
         self._version_profile: VersionProfile = VersionProfile()
+        self._system_memory: SystemMemoryInfo | None = detect_system_memory()
+        self._current_version_loader: str = "原版"
         self._user_terminated = False
         self._launch_started_at: float | None = None
         self._launch_game_lines: deque[str] = deque(maxlen=2000)
@@ -315,6 +343,13 @@ class LauncherApp(
             "ignored_update_version": str(
                 self._config.get("ignored_update_version", "")
             ).strip(),
+            "launch_preset": self.current_launch_preset_id(),
+            "auto_memory": bool(self.auto_memory_var.get()),
+            "global_jvm_args": self.global_jvm_args_var.get().strip(),
+            "dep_required_mode": self.current_dep_required_mode(),
+            "dep_optional_mode": self.current_dep_optional_mode(),
+            "auto_select_best_version": bool(self.auto_select_best_version_var.get()),
+            "dep_max_depth": self.current_dep_max_depth(),
         }
         try:
             path = self._config_file()
@@ -344,6 +379,33 @@ class LauncherApp(
         )
         self.java_var = tk.StringVar(value=str(self._config.get("java", "")))
         self.memory_var = tk.StringVar(value=str(self._config.get("memory_mb", "2048")))
+        self.memory_hint_var = tk.StringVar(value="")
+        preset_id = normalize_launch_preset(
+            self._config.get("launch_preset", DEFAULT_LAUNCH_PRESET)
+        )
+        self.launch_preset_label_var = tk.StringVar(value=PRESET_LABELS[preset_id])
+        raw_auto_mem = self._config.get("auto_memory")
+        self.auto_memory_var = tk.BooleanVar(
+            value=raw_auto_mem if isinstance(raw_auto_mem, bool) else True
+        )
+        self.global_jvm_args_var = tk.StringVar(
+            value=str(self._config.get("global_jvm_args", "") or "")
+        )
+        req_mode = normalize_dep_required_mode(
+            self._config.get("dep_required_mode", "auto")
+        )
+        opt_mode = normalize_dep_optional_mode(
+            self._config.get("dep_optional_mode", "skip")
+        )
+        self.dep_required_label_var = tk.StringVar(value=REQUIRED_MODE_LABELS[req_mode])
+        self.dep_optional_label_var = tk.StringVar(value=OPTIONAL_MODE_LABELS[opt_mode])
+        raw_auto_best = self._config.get("auto_select_best_version")
+        self.auto_select_best_version_var = tk.BooleanVar(
+            value=raw_auto_best if isinstance(raw_auto_best, bool) else True
+        )
+        self.dep_max_depth_var = tk.StringVar(
+            value=str(clamp_dep_max_depth(self._config.get("dep_max_depth", 3)))
+        )
         self.isolation_var = tk.BooleanVar(
             value=bool(self._config.get("isolated", True))
         )
@@ -435,17 +497,20 @@ class LauncherApp(
         self.download_page = DownloadPage(self.page_container, self)
         self.content_page = ContentPage(self.page_container, self)
         self.queue_page = QueuePage(self.page_container, self)
+        self.settings_page = SettingsPage(self.page_container, self)
         self._pages = {
             "launch": self.launch_page,
             "download": self.download_page,
             "content": self.content_page,
             "queue": self.queue_page,
+            "settings": self.settings_page,
         }
         for page in self._pages.values():
             page.grid(row=0, column=0, sticky="nsew")
 
         self._build_log_drawer(self.workspace)
         self._apply_account_state()
+        self.sync_memory_ui()
         self.show_page("launch")
 
     def _build_sidebar(self, sidebar: ctk.CTkFrame) -> None:
@@ -717,6 +782,8 @@ class LauncherApp(
             self.content_page.on_tab_shown()
         elif name == "queue":
             self.queue_page.refresh()
+        elif name == "settings":
+            self.settings_page.on_tab_shown()
 
     def _on_appearance_selected(self, label: str) -> None:
         mode = LABEL_TO_APPEARANCE.get(label, normalize_appearance_mode(label))
@@ -738,7 +805,12 @@ class LauncherApp(
             self.logo_canvas.configure(bg=resolve_color(SIDEBAR))
         if hasattr(self, "log_text"):
             configure_textbox_tags(self.log_text)
-        for page in (self.download_page, self.content_page, self.queue_page):
+        for page in (
+            self.download_page,
+            self.content_page,
+            self.queue_page,
+            self.settings_page,
+        ):
             if hasattr(page, "refresh_theme"):
                 page.refresh_theme()
         for dialog in (
@@ -747,6 +819,7 @@ class LauncherApp(
             self._java_dialog,
             self._crash_dialog,
             self._update_dialog,
+            getattr(self.content_page, "_dep_dialog", None),
         ):
             if dialog is not None:
                 try:
@@ -754,6 +827,102 @@ class LauncherApp(
                         dialog.refresh_theme()
                 except tk.TclError:
                     pass
+
+    # ------------------------------------------------------------------
+    # Global launch & download settings helpers
+    # ------------------------------------------------------------------
+
+    def current_launch_preset_id(self) -> str:
+        return LABEL_TO_PRESET.get(
+            self.launch_preset_label_var.get(), DEFAULT_LAUNCH_PRESET
+        )
+
+    def current_dep_required_mode(self) -> str:
+        return LABEL_TO_REQUIRED_MODE.get(self.dep_required_label_var.get(), "auto")
+
+    def current_dep_optional_mode(self) -> str:
+        return LABEL_TO_OPTIONAL_MODE.get(self.dep_optional_label_var.get(), "skip")
+
+    def current_dep_max_depth(self) -> int:
+        return clamp_dep_max_depth(self.dep_max_depth_var.get())
+
+    def global_launch_settings(self) -> GlobalLaunchSettings:
+        return GlobalLaunchSettings(
+            preset=self.current_launch_preset_id(),
+            auto_memory=bool(self.auto_memory_var.get()),
+            global_jvm_args=self.global_jvm_args_var.get().strip(),
+        )
+
+    def dependency_policy(self) -> DependencyPolicy:
+        return DependencyPolicy(
+            required_mode=self.current_dep_required_mode(),
+            optional_mode=self.current_dep_optional_mode(),
+            max_depth=self.current_dep_max_depth(),
+        ).validated()
+
+    def refresh_system_memory(self, *, redetect: bool = True) -> SystemMemoryInfo | None:
+        if redetect or self._system_memory is None:
+            self._system_memory = detect_system_memory()
+        return self._system_memory
+
+    def recommended_memory_for_current_version(self) -> int:
+        return recommend_memory_mb(
+            self._system_memory,
+            is_modded=is_modded_loader(self._current_version_loader),
+            preset=self.current_launch_preset_id(),
+        )
+
+    def sync_memory_ui(self) -> None:
+        rec = self.recommended_memory_for_current_version()
+        auto_mem = bool(self.auto_memory_var.get())
+        preset_id = self.current_launch_preset_id()
+        preset_label = PRESET_LABELS[preset_id]
+
+        if self._system_memory is not None:
+            mem_summary = (
+                f"本机内存：{self._system_memory.summary_text()} · 建议分配：{rec} MB"
+            )
+        else:
+            mem_summary = f"本机内存：未能自动探测 · 建议分配：{rec} MB"
+
+        warning: str | None = None
+        if not auto_mem:
+            try:
+                manual_val = int(str(self.memory_var.get()).strip())
+            except (TypeError, ValueError):
+                manual_val = 2048
+            warning = memory_warning_text(manual_val, self._system_memory)
+
+        if hasattr(self, "settings_page"):
+            self.settings_page.sync_controls()
+            self.settings_page.update_memory_display(mem_summary, warning)
+
+        if hasattr(self, "memory_spin"):
+            self.memory_spin.configure(state="disabled" if auto_mem else "normal")
+        if hasattr(self, "memory_hint_label"):
+            if auto_mem:
+                self.memory_hint_var.set(
+                    f"自动分配：预计 {rec} MB · 预设：{preset_label}（可在「设置」调整）"
+                )
+                self.memory_hint_label.configure(text_color=MUTED)
+            elif warning:
+                self.memory_hint_var.set(warning)
+                self.memory_hint_label.configure(text_color=YELLOW)
+            else:
+                self.memory_hint_var.set(
+                    f"手动模式 · 建议分配：{rec} MB · 预设：{preset_label}"
+                )
+                self.memory_hint_label.configure(text_color=MUTED)
+
+    def _on_manual_memory_change(self) -> None:
+        self.sync_memory_ui()
+        self._save_config()
+
+    def _on_settings_changed(self) -> None:
+        self.sync_memory_ui()
+        if hasattr(self, "content_page") and self.content_page._selected_version is not None:
+            self.content_page._update_deps_label(self.content_page._selected_version)
+        self._save_config()
 
     # ------------------------------------------------------------------
     # Account actions
