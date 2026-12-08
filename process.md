@@ -86,9 +86,10 @@
 - **下载队列边界**：持久化仅限单实例生效，不跨多进程共享，不保存已结束历史记录。
 
 ### 下一步计划
-1. **`0.14.1`（已通过 `/grill-me` 锁定设计，详案见 [docs/roadmap-0.14.1.md](docs/roadmap-0.14.1.md)）**：
-   - 增量 1（`solo/gc-presets-mem-opt`）：GC 预设 5 项改名（兼容旧配置）、文档化 Win32 免 UAC 物理内存整理 + 自动内存软预留修正；
-   - 增量 2（`solo/launch-settings-merge`）：启动页精简（1 行摘要 + Java 异常快捷跳转）、设置页合并 Java（自动默认 + 下拉/浏览双选）/ 内存优化双触发 / 默认开启版本隔离。
+1. **`0.14.1`（增量 1～2 已在 `solo/*` 分支开发并验收完成，待用户确认后合并 `main` 并执行发版门禁，详案见 [docs/roadmap-0.14.1.md](docs/roadmap-0.14.1.md)）**：
+   - 增量 1（`solo/gc-presets-mem-opt`，已完成）：GC 预设 5 项改名（兼容旧配置）、文档化 Win32 免 UAC 物理内存整理 + 自动内存软预留修正；
+   - 增量 2（`solo/launch-settings-merge`，已完成）：启动页精简（1 行摘要 + Java 异常快捷跳转）、设置页合并 Java（自动默认 + 下拉/浏览双选）/ 内存优化双触发 / 默认开启版本隔离。
+   - 待确认：用户审阅 diff 并手工实测 `py .\launcher.py` 后，升 `APP_VERSION = "0.14.1"`、同步文档、执行发版门禁并推送 `main` 与 `v0.14.1` Tag。
 2. **远期候选（`0.15.0` / `1.0.0`）**：多账户切换、实例导出 `.mrpack`、Linux/macOS、Forge 旧版本实网验收。
 
 ### Backlog（触发式评估）
@@ -101,6 +102,9 @@
 
 ## 4. 最近交接记录
 
+- **2026-12-08 `0.14.1` 增量 1～2 开发完成（待用户确认合并与发版，当前分支 `solo/launch-settings-merge`，295 测试全绿）**：
+  - 增量 1（`solo/gc-presets-mem-opt`）：`core/profiles.py` 升级 5 项 GC 预设（`g1gc`/`g1gc_aikar`/`zgc`/`parallel`/`custom`，兼容旧 `balanced`/`modpack`/`lightweight`）并扩展 `GlobalLaunchSettings.memory_optimize_on_launch`；`core/memory.py` 新增纯标准库文档化 Win32 免 UAC 工作集整理 `optimize_system_memory` 与 `MemoryOptimizationResult`，修正 `available_reserve_mb` 软预留阶梯（≤8 GB 留 1536 MB、>8 GB 留 2048 MB）；`core/settings.py` 持久化 `memory_optimize_on_launch` 与 `auto_java`（兼容 `java_manual`）；扩充 `tests/test_memory_presets.py`（`ci.ps1` 294 测试全绿）。
+  - 增量 2（`solo/launch-settings-merge`）：精简 `LaunchPage` 移除旧运行环境控件，保留目录/版本、账户与极简 1 行只读环境摘要（仅 Java 异常时高亮并展示「前往设置 / 获取 Java…」）；`SettingsPage` 改名「GC 预设」5 项并合入「自动选择 Java + 已检测下拉/浏览/重新检测/获取 Java…」、默认开启且不随切原版自动取消的「版本隔离 + 实际游戏目录」及「立即优化内存 / 启动前自动整理系统内存」双触发；`LaunchControllerMixin` 启动前执行物理内存整理后重算自动内存并输出日志；扩充 `tests/test_ui_smoke.py`（`ci.ps1` **295 测试**、`compileall`、`ruff` 与 `preflight` 全绿）。
 - **2026-12-08 `0.14.0` 发布**：快进合并 3 个增量（`solo/launch-presets-memory` `34e0a99`、`solo/content-dependency-resolver` `bc44f32`、`solo/settings-page-ui` `cd34dce`），`APP_VERSION` 升至 `0.14.0`，同步 `README.md`、`docs/security.md`、`docs/history.md`、`AGENTS.md` 与 `process.md`；292 测试、`ruff check`、`ci.ps1` 与 `scripts/preflight.ps1 -Release` 通过，构建 `release\MinecraftLauncher-0.14.0-win64.zip`（21,329,431 字节 / 1021 条目，SHA-256 `B11320D08D9EDD3989016C4FB922880AA98C1456F0753856DFE6A3863B1A9328`），exe 冒烟标题 `Minecraft Launcher 0.14.0`，并推送 `main` 与 `v0.14.0` Tag。
   - 增量 1（`solo/launch-presets-memory`）：新增纯标准库 `core/memory.py`（`ctypes` `GlobalMemoryStatusEx` 探测总/可用内存、512 MB 对齐与 1024–12288 MB 自适应建议内存、系统余量保护与高内存黄字提醒）；扩展 `core/profiles.py`（`LAUNCH_PRESETS` 4 预设 + `custom`、`GlobalLaunchSettings`、Java `< 21` 选 ZGC 自动回退 G1GC、`单版本 > 全局 > 默认` 合并）与 `core/settings.py` 持久化；新增 `tests/test_memory_presets.py`（8 项测试）。
   - 增量 2（`solo/content-dependency-resolver`）：新增纯标准库 `core/content/dependencies.py`（Modrinth/CurseForge 双源 3 层递归解析、`DependencyPolicy`、防环与节点上限、`read_content_sidecar` 已安装跳过、`embedded` 跳过、`incompatible` 提醒与缺版本/URL/SHA-1 优雅降级）、补充 `ModrinthSource.version()` 与 `core/settings.py` 依赖策略持久化；新增 `tests/test_dependencies.py`（6 项测试）。

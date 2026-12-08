@@ -24,7 +24,11 @@ from ...core.diagnostics import (
 from ...core.errors import LauncherError
 from ...core.java import discover_java, pick_java, probe_java, required_java_major
 from ...core.launch import build_launch_plan, cleanup_plan, start_game, stop_game
-from ...core.memory import is_modded_loader
+from ...core.memory import (
+    is_modded_loader,
+    optimize_system_memory,
+    recommend_memory_mb,
+)
 from ...core.models import (
     GameRoot,
     JavaRuntime,
@@ -39,7 +43,6 @@ from ...core.net import (
     human_size,
 )
 from ...core.paths import (
-    has_isolated_game_data,
     normalize_game_root,
     version_game_dir,
 )
@@ -228,16 +231,18 @@ class LaunchControllerMixin:
         if generation != self._load_generation or self._closing:
             return
         self.java_runtimes = runtimes
+        self._sync_java_choices()
         if not runtimes:
             self._append_log(
-                "未检测到 Java。点击“获取 Java…”可选择下载、查看手动下载网址，"
-                "或手动选择 java.exe。",
+                "未检测到 Java。可在「设置 → 启动设置」点击“获取 Java…”下载或手动指定 java.exe。",
                 "warning",
             )
             self.java_hint_var.set(
                 "未检测到 Java；点击“获取 Java…”下载、查看官方下载网址或手动指定"
             )
-            self.java_hint_label.configure(text_color=YELLOW)
+            if hasattr(self, "settings_page"):
+                self.settings_page.set_java_hint_color(YELLOW)
+            self.update_launch_env_summary()
             return
         self._append_log(
             "检测到 Java：" + "，".join(f"Java {item.major}" for item in runtimes),
@@ -245,6 +250,8 @@ class LaunchControllerMixin:
         )
         if not self._java_manual:
             self._select_java_for_current_version()
+        else:
+            self._update_java_hint()
 
     # ------------------------------------------------------------------
     # Version / Java selection
@@ -285,19 +292,16 @@ class LaunchControllerMixin:
         )
         self.version_hint_label.configure(text_color=MUTED)
         self._current_version_loader = loader
-        self.sync_memory_ui()
-
-        detected = has_isolated_game_data(summary)
-        if not self._isolation_manual:
-            self.isolation_var.set(detected)
         self._update_actual_game_dir()
+        self.sync_memory_ui()
         self._select_java_for_current_version()
         if self._java_manual:
             self._update_java_hint()
 
     def _on_isolation_toggle(self) -> None:
-        self._isolation_manual = True
         self._update_actual_game_dir()
+        self.update_launch_env_summary()
+        self._save_config()
 
     def _update_actual_game_dir(self) -> None:
         if self.root_info is None or self.selected_version is None:
@@ -372,22 +376,53 @@ class LaunchControllerMixin:
         else:
             self._java_warning_key = None
 
-    def _update_java_hint(self) -> None:
+    def _format_java_choice(self, runtime: JavaRuntime) -> str:
+        return f"Java {runtime.major} · {runtime.path}"
+
+    def _sync_java_choices(self) -> None:
+        if not hasattr(self, "settings_page"):
+            return
+        mapping: dict[str, Path] = {}
+        labels: list[str] = []
+        current_text = self.java_var.get().strip()
+        selected_label = ""
+
+        for rt in self.java_runtimes:
+            label = self._format_java_choice(rt)
+            if label in mapping:
+                continue
+            mapping[label] = rt.path
+            labels.append(label)
+            if current_text and str(rt.path) == current_text:
+                selected_label = label
+
+        if current_text and not selected_label:
+            if (
+                self._java_runtime is not None
+                and str(self._java_runtime.path) == current_text
+            ):
+                custom_label = self._format_java_choice(self._java_runtime)
+            else:
+                custom_label = f"自定义 · {current_text}"
+            mapping[custom_label] = Path(current_text)
+            labels.insert(0, custom_label)
+            selected_label = custom_label
+
+        self._java_choice_map = mapping
+        self.settings_page.set_java_choices(labels, selected_label)
+
+    def _java_summary_status(self) -> tuple[str, str]:
+        """Return ``(short_label, level)`` where level is ``ok``/``warn``/``error``."""
         path_text = self.java_var.get().strip()
         if self._version_profile.enabled and self._version_profile.java_path:
             path_text = self._version_profile.java_path.strip()
+
         if not path_text:
+            if self.selected_version is None and self.root_info is None:
+                return "Java 待检测", "ok"
             if self.required_java_major is not None:
-                self.java_hint_var.set(
-                    f"未选择 Java；此版本需要 Java {self.required_java_major}。"
-                    "点击“获取 Java…”下载或查看手动下载网址"
-                )
-            else:
-                self.java_hint_var.set(
-                    "未选择 Java，请自动检测、手动浏览，或点击“获取 Java…”"
-                )
-            self.java_hint_label.configure(text_color=YELLOW)
-            return
+                return f"缺少 Java {self.required_java_major}", "error"
+            return "未检测到 Java", "error"
 
         runtime = self._java_runtime
         if runtime is None or str(runtime.path) != path_text:
@@ -396,34 +431,135 @@ class LaunchControllerMixin:
                 self._java_runtime = runtime
 
         if runtime is None:
-            self.java_hint_var.set(
-                "无法运行该 Java，请检查路径；也可点击“获取 Java…”重新选择"
-            )
-            self.java_hint_label.configure(text_color=RED)
-            return
+            return "Java 不可用", "error"
 
-        if self.required_java_major is None:
-            self.java_hint_var.set(f"Java {runtime.version} · 未检测到版本要求")
-            self.java_hint_label.configure(text_color=MUTED)
-            return
+        if self.required_java_major is not None:
+            if runtime.major < self.required_java_major:
+                return (
+                    f"Java {runtime.major}（需 Java {self.required_java_major}）",
+                    "error",
+                )
+            if runtime.major > self.required_java_major:
+                return (
+                    f"Java {runtime.major}（建议 Java {self.required_java_major}）",
+                    "warn",
+                )
+        return f"Java {runtime.major}", "ok"
 
-        if runtime.major == self.required_java_major:
-            self.java_hint_var.set(
-                f"Java {runtime.version} · 与版本要求（Java {self.required_java_major}）匹配"
-            )
-            self.java_hint_label.configure(text_color=ACCENT)
-        elif runtime.major < self.required_java_major:
-            self.java_hint_var.set(
-                f"Java {runtime.major} 过低，此版本建议 Java {self.required_java_major}；"
-                "点击“获取 Java…”下载匹配运行时或查看手动下载网址"
-            )
-            self.java_hint_label.configure(text_color=RED)
+    def _update_java_hint(self) -> None:
+        path_text = self.java_var.get().strip()
+        if self._version_profile.enabled and self._version_profile.java_path:
+            path_text = self._version_profile.java_path.strip()
+        color: str | tuple[str, str] = MUTED
+        if not path_text:
+            if self.required_java_major is not None:
+                self.java_hint_var.set(
+                    f"未选择 Java；此版本需要 Java {self.required_java_major}。"
+                    "点击“获取 Java…”下载或查看手动下载网址"
+                )
+            else:
+                self.java_hint_var.set(
+                    "未选择 Java，请重新检测、手动浏览，或点击“获取 Java…”"
+                )
+            color = YELLOW
         else:
-            self.java_hint_var.set(
-                f"Java {runtime.major} 高于建议的 Java {self.required_java_major}，"
-                "可能仍可运行；也可点击“获取 Java…”安装匹配版本"
-            )
-            self.java_hint_label.configure(text_color=YELLOW)
+            runtime = self._java_runtime
+            if runtime is None or str(runtime.path) != path_text:
+                runtime = probe_java(path_text)
+                if runtime is not None:
+                    self._java_runtime = runtime
+
+            if runtime is None:
+                self.java_hint_var.set(
+                    "无法运行该 Java，请检查路径；也可点击“获取 Java…”重新选择"
+                )
+                color = RED
+            elif self.required_java_major is None:
+                self.java_hint_var.set(
+                    f"Java {runtime.version} · 未检测到版本要求（{runtime.path}）"
+                )
+                color = MUTED
+            elif runtime.major == self.required_java_major:
+                self.java_hint_var.set(
+                    f"Java {runtime.version} · 与版本要求（Java {self.required_java_major}）匹配"
+                )
+                color = ACCENT
+            elif runtime.major < self.required_java_major:
+                self.java_hint_var.set(
+                    f"Java {runtime.major} 过低，此版本建议 Java {self.required_java_major}；"
+                    "点击“获取 Java…”下载匹配运行时或查看手动下载网址"
+                )
+                color = RED
+            else:
+                self.java_hint_var.set(
+                    f"Java {runtime.major} 高于建议的 Java {self.required_java_major}，"
+                    "可能仍可运行；也可点击“获取 Java…”安装匹配版本"
+                )
+                color = YELLOW
+
+        if hasattr(self, "settings_page"):
+            self.settings_page.set_java_hint_color(color)
+        self._sync_java_choices()
+        self.update_launch_env_summary()
+
+    def _on_auto_java_toggle(self) -> None:
+        if bool(self.auto_java_var.get()):
+            self._java_runtime = None
+            if self.root_info is not None and self.selected_version is not None:
+                self._select_java_for_current_version()
+            else:
+                self._update_java_hint()
+            self._append_log("已开启自动选择 Java，将按版本要求自动匹配。", "muted")
+        else:
+            if not self.java_var.get().strip() and self.java_runtimes:
+                first = self.java_runtimes[0]
+                self.java_var.set(str(first.path))
+                self._java_runtime = first
+            self._update_java_hint()
+        self._save_config()
+
+    def _on_java_choice_selected(self, label: str) -> None:
+        path = self._java_choice_map.get(label)
+        if path is None:
+            return
+        path_text = str(path)
+        self.java_var.set(path_text)
+        matched = next(
+            (item for item in self.java_runtimes if str(item.path) == path_text),
+            None,
+        )
+        self._java_runtime = matched
+        self._update_java_hint()
+        self._save_config()
+        self._append_log(f"已手动选择 Java：{path_text}", "muted")
+
+    def _redetect_java(self) -> None:
+        root_path = self.root_info.root if self.root_info is not None else Path.cwd()
+        self._append_log("正在重新检测本地 Java 运行时…", "muted")
+
+        def worker() -> None:
+            runtimes = discover_java(root_path)
+            self._post("java_redetected", runtimes)
+
+        threading.Thread(target=worker, daemon=True, name="java-redetect").start()
+
+    def _event_java_redetected(self, runtimes: list[JavaRuntime]) -> None:
+        if self._closing:
+            return
+        self.java_runtimes = runtimes
+        self._sync_java_choices()
+        if not runtimes:
+            self._append_log("重新检测完成：未发现本地 Java。", "warning")
+            self._update_java_hint()
+            return
+        self._append_log(
+            "重新检测到 Java：" + "，".join(f"Java {item.major}" for item in runtimes),
+            "success",
+        )
+        if not self._java_manual:
+            self._select_java_for_current_version()
+        else:
+            self._update_java_hint()
 
     def _browse_java(self) -> None:
         selected = filedialog.askopenfilename(
@@ -436,6 +572,7 @@ class LaunchControllerMixin:
         self.java_var.set(selected)
         self._java_runtime = None
         self._update_java_hint()
+        self._save_config()
         self._append_log(f"已选择 Java：{selected}", "muted")
 
         def worker() -> None:
@@ -456,24 +593,6 @@ class LaunchControllerMixin:
             self._java_runtime = runtime
             self._append_log(f"Java 可用：{runtime.version}", "success")
         self._update_java_hint()
-
-    def _auto_java(self) -> None:
-        if not self.java_runtimes:
-            answer = messagebox.askyesno(
-                "没有可用 Java",
-                "没有自动检测到 Java。\n\n"
-                "是否打开“Java 运行时管理”？\n"
-                "你可以在那里选择安装位置、确认后再下载，"
-                "或查看可自行下载的官方网址。",
-                parent=self,
-            )
-            if answer:
-                self._open_java_manager()
-            return
-        self._java_manual = False
-        self._java_runtime = None
-        self._select_java_for_current_version()
-        self._append_log("正在自动选择匹配的 Java。", "muted")
 
     def _open_java_manager(self) -> None:
         if self._java_dialog is not None:
@@ -642,6 +761,7 @@ class LaunchControllerMixin:
             )
 
         self.refresh_system_memory(redetect=True)
+        is_modded = is_modded_loader(self._current_version_loader)
         preset_warnings: list[str] = []
         try:
             options = resolve_profile_launch_options(
@@ -653,7 +773,7 @@ class LaunchControllerMixin:
                 global_settings=global_settings,
                 java_major=runtime.major,
                 system_memory=self._system_memory,
-                is_modded=is_modded_loader(self._current_version_loader),
+                is_modded=is_modded,
                 warnings_out=preset_warnings,
                 account=account,
             )
@@ -672,20 +792,14 @@ class LaunchControllerMixin:
             f"微软账户：{username}" if account is not None else f"玩家：{username}"
         )
         preset_info = LAUNCH_PRESETS[global_settings.preset]
+        has_profile_memory = (
+            active_profile.enabled and active_profile.memory_mb is not None
+        )
         mem_mode = (
             "单版本覆盖"
-            if active_profile.enabled and active_profile.memory_mb is not None
+            if has_profile_memory
             else ("自动分配" if global_settings.auto_memory else "手动")
         )
-        self._append_log(
-            f"准备启动 {self.selected_version.version_id}"
-            f"（{account_text}，内存：{options.memory_mb} MB/{mem_mode}，预设：{preset_info.label}）",
-            "info",
-        )
-        for warn in preset_warnings:
-            self._append_log(warn, "warning")
-        if active_profile.enabled:
-            self._append_log(active_profile.summary_text(), "muted")
         root = self.root_info
         summary = self.selected_version
 
@@ -693,6 +807,34 @@ class LaunchControllerMixin:
             plan: LaunchPlan | None = None
             launch_options = options
             try:
+                if global_settings.memory_optimize_on_launch:
+                    self._post("log", "正在启动前整理系统空闲内存…", "muted")
+                    opt_result = optimize_system_memory()
+                    self._post("launch_memory_optimized", opt_result)
+                    self._post(
+                        "log",
+                        opt_result.summary_text(),
+                        "success" if opt_result.reclaimed_mb > 0 else "muted",
+                    )
+                    if global_settings.auto_memory and not has_profile_memory:
+                        recomputed_mb = recommend_memory_mb(
+                            opt_result.after,
+                            is_modded=is_modded,
+                            preset=global_settings.preset,
+                        )
+                        launch_options = replace(launch_options, memory_mb=recomputed_mb)
+
+                self._post(
+                    "log",
+                    f"准备启动 {summary.version_id}"
+                    f"（{account_text}，内存：{launch_options.memory_mb} MB/{mem_mode}，GC 预设：{preset_info.label}）",
+                    "info",
+                )
+                for warn in preset_warnings:
+                    self._post("log", warn, "warning")
+                if active_profile.enabled:
+                    self._post("log", active_profile.summary_text(), "muted")
+
                 runtime_inner = probe_java(java_path)
                 if runtime_inner is None:
                     raise LauncherError(f"无法运行 Java：{java_path}")

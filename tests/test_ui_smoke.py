@@ -24,9 +24,9 @@ from mc_launcher.core.content import (
 )
 from mc_launcher.core.content.models import ContentDependency
 from mc_launcher.core.diagnostics import diagnose_crash
-from mc_launcher.core.memory import SystemMemoryInfo
+from mc_launcher.core.memory import MemoryOptimizationResult, SystemMemoryInfo
 from mc_launcher.core.mirrors import DEFAULT_SOURCE_ID
-from mc_launcher.core.models import LaunchPlan
+from mc_launcher.core.models import JavaRuntime, LaunchPlan
 from mc_launcher.core.paths import ensure_game_root
 from mc_launcher.core.profiles import profile_path
 from mc_launcher.core.taskqueue import (
@@ -520,16 +520,85 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     app.withdraw()
                     app.update()
 
-                    # 1. Settings page controls, memory banner, and config persistence
-                    app.show_page("settings")
+                    # 1. Launch page simplification & 1-line summary + Java alert quick actions
+                    self.assertFalse(hasattr(app, "java_entry"))
+                    self.assertFalse(hasattr(app, "memory_spin"))
+                    self.assertFalse(hasattr(app, "isolation_check"))
+                    self.assertFalse(hasattr(app, "memory_hint_var"))
+                    self.assertTrue(app.isolation_var.get())
+                    self.assertTrue(app.auto_java_var.get())
+                    self.assertTrue(app.memory_optimize_on_launch_var.get())
+
+                    # Switching to a vanilla version without isolated data MUST keep isolation ON
+                    summary = list_versions(ensure_game_root(mc_root))[0]
+                    app.root_info = ensure_game_root(mc_root)
+                    app.versions = [summary]
+                    app.version_var.set(summary.label)
+                    app.required_java_major = 17
+                    rt17 = JavaRuntime(path=Path(r"C:\Java17\bin\java.exe"), version="17.0.10", major=17)
+                    rt21 = JavaRuntime(path=Path(r"C:\Java21\bin\java.exe"), version="21.0.3", major=21)
+                    app.java_runtimes = [rt21, rt17]
+                    app._java_runtime = rt17
+                    app.java_var.set(str(rt17.path))
+                    with mock.patch.object(app, "_select_java_for_current_version"):
+                        app._on_version_change()
+                    app._update_java_hint()
                     app.update()
+                    self.assertTrue(app.isolation_var.get())
+                    self.assertIn("Java 17", app.launch_env_summary_var.get())
+                    self.assertIn("自动内存", app.launch_env_summary_var.get())
+                    self.assertIn("G1GC（默认）", app.launch_env_summary_var.get())
+                    self.assertIn("版本隔离", app.launch_env_summary_var.get())
+                    self.assertFalse(bool(app.launch_page.java_alert_actions.winfo_manager()))
+
+                    # Missing or too-low Java reveals quick jump to Settings + Get Java
+                    app.java_var.set("")
+                    app._java_runtime = None
+                    app._update_java_hint()
+                    app.update()
+                    self.assertIn("缺少 Java 17", app.launch_env_summary_var.get())
+                    self.assertTrue(bool(app.launch_page.java_alert_actions.winfo_manager()))
+                    app.launch_page.goto_settings_button.invoke()
+                    app.update()
+                    self.assertEqual(app._current_page, "settings")
+
+                    # 2. Settings page controls: 5 GC presets, auto_java, memory opt, isolation persistence
                     self.assertIn("16.0 GB", app.settings_page.mem_summary_var.get())
-                    self.assertIn("自动分配", app.memory_hint_var.get())
+                    self.assertEqual(len(app.settings_page.preset_combo.cget("values")), 5)
+                    self.assertEqual(str(app.settings_page.java_combo.cget("state")), "disabled")
+                    self.assertEqual(str(app.settings_page.browse_java_button.cget("state")), "disabled")
+                    self.assertEqual(str(app.settings_page.java_manager_button.cget("state")), "normal")
+
+                    # Disable auto_java and pick Java 21 from detected dropdown
+                    app.auto_java_var.set(False)
+                    app.settings_page._on_auto_java_toggle()
+                    app.update()
+                    self.assertEqual(str(app.settings_page.java_combo.cget("state")), "readonly")
+                    self.assertEqual(str(app.settings_page.browse_java_button.cget("state")), "normal")
+                    choice_21 = app._format_java_choice(rt21)
+                    app.settings_page._on_java_choice_selected(choice_21)
+                    self.assertEqual(app.java_var.get(), str(rt21.path))
+
+                    # Manual memory optimization result updates summary banner
+                    opt_res = MemoryOptimizationResult(
+                        before=SystemMemoryInfo(total_mb=16384, available_mb=5120),
+                        after=SystemMemoryInfo(total_mb=16384, available_mb=10240),
+                        trimmed_processes=12,
+                        skipped_processes=30,
+                        supported=True,
+                    )
+                    app._event_memory_optimized(opt_res)
+                    app.update()
+                    self.assertIn("释放约 5.0 GB", app.settings_page.mem_opt_hint_var.get())
+                    self.assertIn("10.0 GB", app.settings_page.mem_summary_var.get())
 
                     app.launch_preset_label_var.set("G1GC Aikar（大堆整合包）")
                     app.settings_page._on_preset_selected("G1GC Aikar（大堆整合包）")
                     app.auto_memory_var.set(False)
                     app.settings_page._on_auto_memory_toggle()
+                    app.memory_optimize_on_launch_var.set(False)
+                    app.isolation_var.set(False)
+                    app._on_isolation_toggle()
                     app.settings_page._on_apply_recommended()
                     app.dep_required_label_var.set("自动下载")
                     app.dep_optional_label_var.set("安装时勾选")
@@ -542,6 +611,11 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     saved = json.loads(app._config_file().read_text(encoding="utf-8"))
                     self.assertEqual(saved["launch_preset"], "g1gc_aikar")
                     self.assertFalse(saved["auto_memory"])
+                    self.assertFalse(saved["memory_optimize_on_launch"])
+                    self.assertFalse(saved["auto_java"])
+                    self.assertTrue(saved["java_manual"])
+                    self.assertFalse(saved["isolated"])
+                    self.assertIn("游戏根目录", app.launch_env_summary_var.get())
                     self.assertEqual(saved["dep_required_mode"], "auto")
                     self.assertEqual(saved["dep_optional_mode"], "ask")
                     self.assertFalse(saved["auto_select_best_version"])
@@ -704,6 +778,101 @@ class LauncherUiSmokeTests(unittest.TestCase):
                         )
                     self.assertEqual(enqueued_titles, ["Sodium", "Fabric API"])
                     self.assertIn("Sodium + 1 个前置", app.content_page.status_var.get())
+                finally:
+                    self._destroy_app(app)
+
+    def test_prelaunch_memory_optimization_recomputes_auto_memory(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            mc_root = self._create_temp_minecraft(tmp)
+            fake_java = tmp / "java.exe"
+            fake_java.write_bytes(b"MZ")
+            rt17 = JavaRuntime(path=fake_java, version="17.0.10", major=17)
+            captured_opts: list = []
+
+            class _DummyProc:
+                stdout = []
+
+                def wait(self) -> int:
+                    return 0
+
+                def poll(self):
+                    return 0
+
+            opt_result = MemoryOptimizationResult(
+                before=SystemMemoryInfo(total_mb=16384, available_mb=4096),
+                after=SystemMemoryInfo(total_mb=16384, available_mb=8192),
+                trimmed_processes=10,
+                skipped_processes=20,
+                supported=True,
+            )
+
+            def _fake_build_plan(root, summary, opts):
+                captured_opts.append(opts)
+                return LaunchPlan(
+                    command=[str(fake_java)],
+                    cwd=mc_root,
+                    version_id=summary.version_id,
+                    game_dir=mc_root,
+                    assets_dir=mc_root / "assets",
+                    natives_dir=tmp / "natives",
+                    java_path=fake_java,
+                )
+
+            with (
+                self._run_with_isolated_env(tmp, {"game_dir": str(mc_root)}),
+                mock.patch(
+                    "mc_launcher.ui.window.detect_system_memory",
+                    return_value=SystemMemoryInfo(total_mb=16384, available_mb=4096),
+                ),
+                mock.patch(
+                    "mc_launcher.ui.controllers.launch_mixin.probe_java",
+                    return_value=rt17,
+                ),
+                mock.patch(
+                    "mc_launcher.ui.controllers.launch_mixin.optimize_system_memory",
+                    return_value=opt_result,
+                ) as opt_mock,
+                mock.patch(
+                    "mc_launcher.ui.controllers.launch_mixin.build_launch_plan",
+                    side_effect=_fake_build_plan,
+                ),
+                mock.patch(
+                    "mc_launcher.ui.controllers.launch_mixin.start_game",
+                    return_value=_DummyProc(),
+                ),
+            ):
+                app = LauncherApp()
+                try:
+                    app.withdraw()
+                    summary = list_versions(ensure_game_root(mc_root))[0]
+                    app.root_info = ensure_game_root(mc_root)
+                    app.game_dir_var.set(str(mc_root))
+                    app.versions = [summary]
+                    app.selected_version = summary
+                    app._current_version_loader = "Fabric"
+                    app.required_java_major = 17
+                    app._java_runtime = rt17
+                    app.java_var.set(str(fake_java))
+                    app.auto_memory_var.set(True)
+                    app.memory_optimize_on_launch_var.set(True)
+                    app.update()
+
+                    app._launch()
+                    deadline = time.monotonic() + 5.0
+                    while time.monotonic() < deadline:
+                        app.update()
+                        if captured_opts and not app._busy:
+                            break
+                        time.sleep(0.02)
+
+                    self.assertEqual(opt_mock.call_count, 1)
+                    self.assertEqual(len(captured_opts), 1)
+                    # Before opt: 4096 free -> 2048 MB; after opt: 8192 free -> 6144 MB
+                    self.assertEqual(captured_opts[0].memory_mb, 6144)
+                    self.assertTrue(
+                        any("释放约 4.0 GB" in line for line in app._launcher_log_lines)
+                    )
                 finally:
                     self._destroy_app(app)
 

@@ -1,4 +1,4 @@
-"""Global settings page: launch presets / auto-memory and download / dependency policy."""
+"""Global settings page: Java runtime, version isolation, GC presets, memory optimization, and download policy."""
 
 from __future__ import annotations
 
@@ -53,6 +53,8 @@ LABEL_TO_OPTIONAL_MODE: dict[str, str] = {
     label: key for key, label in OPTIONAL_MODE_LABELS.items()
 }
 
+_NO_JAVA_PLACEHOLDER = "未检测到本地 Java"
+
 
 class SettingsPage(ctk.CTkFrame):
     """Dedicated 5th sidebar page grouping Launch Settings and Download Settings."""
@@ -61,6 +63,8 @@ class SettingsPage(ctk.CTkFrame):
         super().__init__(master, fg_color="transparent")
         self.owner = owner
         self._font = owner._font_family
+        self._busy = False
+        self._optimizing_memory = False
         self._build()
 
     def _build(self) -> None:
@@ -97,25 +101,126 @@ class SettingsPage(ctk.CTkFrame):
         ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 4))
         make_label(
             body,
-            "全局默认参数；若在「启动游戏 → 版本设置…」中启用单版本独立配置，单版本设置优先。",
+            "全局默认运行环境与参数；若在「启动游戏 → 版本设置…」中启用单版本独立配置，单版本设置优先。",
             font_family=self._font,
             size=11,
             text_color=MUTED,
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
 
-        # Scenario preset
-        make_label(body, "场景预设", font_family=self._font, size=12).grid(
+        # --- 1. Java runtime ---
+        make_label(body, "Java 环境", font_family=self._font, size=12).grid(
             row=2, column=0, sticky="w", padx=(0, 14), pady=4
+        )
+        self.auto_java_check = make_checkbox(
+            body,
+            "自动选择 Java（按版本要求自动匹配最优 Java）",
+            owner.auto_java_var,
+            command=self._on_auto_java_toggle,
+            font_family=self._font,
+            font_size=12,
+        )
+        self.auto_java_check.grid(row=2, column=1, columnspan=2, sticky="w", pady=4)
+
+        make_label(body, "手动 Java", font_family=self._font, size=12).grid(
+            row=3, column=0, sticky="w", padx=(0, 14), pady=4
+        )
+        self.java_combo = make_combo(
+            body,
+            owner.java_choice_var,
+            [_NO_JAVA_PLACEHOLDER],
+            command=self._on_java_choice_selected,
+            font_family=self._font,
+        )
+        self.java_combo.grid(row=3, column=1, sticky="ew", pady=4)
+
+        java_btns = ctk.CTkFrame(body, fg_color="transparent")
+        java_btns.grid(row=3, column=2, sticky="e", padx=(8, 0), pady=4)
+        self.browse_java_button = make_button(
+            java_btns,
+            "浏览…",
+            owner._browse_java,
+            font_family=self._font,
+            width=70,
+            height=30,
+            font_size=11,
+        )
+        self.browse_java_button.pack(side="left")
+        self.redetect_java_button = make_button(
+            java_btns,
+            "重新检测",
+            owner._redetect_java,
+            font_family=self._font,
+            width=78,
+            height=30,
+            font_size=11,
+        )
+        self.redetect_java_button.pack(side="left", padx=(6, 0))
+        self.java_manager_button = make_button(
+            java_btns,
+            "获取 Java…",
+            owner._open_java_manager,
+            font_family=self._font,
+            width=86,
+            height=30,
+            font_size=11,
+        )
+        self.java_manager_button.pack(side="left", padx=(6, 0))
+
+        self.java_hint_label = make_label(
+            body,
+            textvariable=owner.java_hint_var,
+            font_family=self._font,
+            size=11,
+            text_color=MUTED,
+            wraplength=740,
+            justify="left",
+            anchor="w",
+        )
+        self.java_hint_label.grid(
+            row=4, column=1, columnspan=2, sticky="w", pady=(0, 8)
+        )
+
+        # --- 2. Version isolation ---
+        make_label(body, "版本隔离", font_family=self._font, size=12).grid(
+            row=5, column=0, sticky="w", padx=(0, 14), pady=4
+        )
+        self.isolation_check = make_checkbox(
+            body,
+            "版本隔离（每个版本使用独立 versions/<版本> 目录，默认开启）",
+            owner.isolation_var,
+            command=owner._on_isolation_toggle,
+            font_family=self._font,
+            font_size=12,
+        )
+        self.isolation_check.grid(row=5, column=1, columnspan=2, sticky="w", pady=4)
+
+        self.game_dir_hint_label = make_label(
+            body,
+            textvariable=owner.game_dir_hint_var,
+            font_family=self._font,
+            size=11,
+            text_color=MUTED,
+            wraplength=740,
+            justify="left",
+            anchor="w",
+        )
+        self.game_dir_hint_label.grid(
+            row=6, column=1, columnspan=2, sticky="w", pady=(0, 10)
+        )
+
+        # --- 3. GC preset & custom global JVM args ---
+        make_label(body, "GC 预设", font_family=self._font, size=12).grid(
+            row=7, column=0, sticky="w", padx=(0, 14), pady=4
         )
         self.preset_combo = make_combo(
             body,
             owner.launch_preset_label_var,
             [PRESET_LABELS[key] for key in VALID_LAUNCH_PRESETS],
             command=self._on_preset_selected,
-            width=220,
+            width=240,
             font_family=self._font,
         )
-        self.preset_combo.grid(row=2, column=1, sticky="w", pady=4)
+        self.preset_combo.grid(row=7, column=1, sticky="w", pady=4)
 
         self.preset_desc_var = tk.StringVar(value="")
         self.preset_desc_label = make_label(
@@ -124,25 +229,24 @@ class SettingsPage(ctk.CTkFrame):
             font_family=self._font,
             size=11,
             text_color=MUTED,
-            wraplength=720,
+            wraplength=740,
             justify="left",
             anchor="w",
         )
         self.preset_desc_label.grid(
-            row=3, column=1, columnspan=2, sticky="w", pady=(0, 6)
+            row=8, column=1, columnspan=2, sticky="w", pady=(0, 6)
         )
 
-        # Global custom JVM args
         make_label(body, "全局 JVM 参数", font_family=self._font, size=12).grid(
-            row=4, column=0, sticky="w", padx=(0, 14), pady=4
+            row=9, column=0, sticky="w", padx=(0, 14), pady=4
         )
         self.global_jvm_entry = make_entry(
             body,
             owner.global_jvm_args_var,
-            placeholder_text="选择「自定义」预设后可编辑全局 JVM 参数，例如 -XX:+UseG1GC",
+            placeholder_text="选择「自定义」GC 预设后可编辑全局 JVM 参数，例如 -XX:+UseG1GC",
             font_family=self._font,
         )
-        self.global_jvm_entry.grid(row=4, column=1, columnspan=2, sticky="ew", pady=4)
+        self.global_jvm_entry.grid(row=9, column=1, columnspan=2, sticky="ew", pady=4)
         self.global_jvm_entry.bind("<FocusOut>", lambda _e: owner._on_settings_changed())
         self.global_jvm_entry.bind("<Return>", lambda _e: owner._on_settings_changed())
 
@@ -158,10 +262,10 @@ class SettingsPage(ctk.CTkFrame):
             anchor="w",
         )
         self.preset_jvm_preview_label.grid(
-            row=5, column=1, columnspan=2, sticky="w", pady=(0, 10)
+            row=10, column=1, columnspan=2, sticky="w", pady=(0, 10)
         )
 
-        # Memory detection & recommendation banner
+        # --- 4. Physical memory banner, optimization & heap allocation ---
         mem_strip = ctk.CTkFrame(
             body,
             fg_color=CARD_ALT,
@@ -169,7 +273,7 @@ class SettingsPage(ctk.CTkFrame):
             border_width=1,
             corner_radius=RADIUS_CONTROL,
         )
-        mem_strip.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(2, 8))
+        mem_strip.grid(row=11, column=0, columnspan=3, sticky="ew", pady=(2, 8))
         mem_inner = ctk.CTkFrame(mem_strip, fg_color="transparent")
         mem_inner.pack(fill="x", padx=12, pady=8)
         mem_inner.grid_columnconfigure(0, weight=1)
@@ -188,12 +292,22 @@ class SettingsPage(ctk.CTkFrame):
 
         btn_box = ctk.CTkFrame(mem_inner, fg_color="transparent")
         btn_box.grid(row=0, column=1, sticky="e", padx=(8, 0))
+        self.optimize_mem_button = make_button(
+            btn_box,
+            "立即优化内存",
+            self._on_optimize_memory,
+            font_family=self._font,
+            width=100,
+            height=28,
+            font_size=11,
+        )
+        self.optimize_mem_button.pack(side="left", padx=(0, 6))
         self.refresh_mem_button = make_button(
             btn_box,
             "刷新检测",
             self._on_refresh_memory,
             font_family=self._font,
-            width=80,
+            width=76,
             height=28,
             font_size=11,
         )
@@ -203,34 +317,62 @@ class SettingsPage(ctk.CTkFrame):
             "采用建议值",
             self._on_apply_recommended,
             font_family=self._font,
-            width=92,
+            width=86,
             height=28,
             font_size=11,
         )
         self.apply_rec_button.pack(side="left")
 
-        # Auto memory toggle + manual stepper
-        make_label(body, "游戏内存", font_family=self._font, size=12).grid(
-            row=7, column=0, sticky="w", padx=(0, 14), pady=4
+        self.mem_opt_hint_var = tk.StringVar(value="")
+        self.mem_opt_hint_label = make_label(
+            mem_inner,
+            textvariable=self.mem_opt_hint_var,
+            font_family=self._font,
+            size=11,
+            text_color=ACCENT,
+            anchor="w",
         )
-        mem_ctrl = ctk.CTkFrame(body, fg_color="transparent")
-        mem_ctrl.grid(row=7, column=1, columnspan=2, sticky="ew", pady=4)
+        self.mem_opt_hint_label.grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(4, 0)
+        )
+        self.mem_opt_hint_label.grid_remove()
 
+        # Auto memory toggle
+        make_label(body, "游戏内存", font_family=self._font, size=12).grid(
+            row=12, column=0, sticky="w", padx=(0, 14), pady=4
+        )
         self.auto_memory_check = make_checkbox(
-            mem_ctrl,
+            body,
             f"自动分配游戏内存（512 MB 对齐，上限 {AUTO_MAX_MEMORY_MB} MB）",
             owner.auto_memory_var,
             command=self._on_auto_memory_toggle,
             font_family=self._font,
             font_size=12,
         )
-        self.auto_memory_check.pack(side="left")
+        self.auto_memory_check.grid(row=12, column=1, columnspan=2, sticky="w", pady=4)
 
+        # Pre-launch memory optimization toggle
+        make_label(body, "内存优化", font_family=self._font, size=12).grid(
+            row=13, column=0, sticky="w", padx=(0, 14), pady=4
+        )
+        self.mem_opt_on_launch_check = make_checkbox(
+            body,
+            "内存优化（启动前自动整理系统内存，免管理员权限、不终止进程）",
+            owner.memory_optimize_on_launch_var,
+            command=owner._on_settings_changed,
+            font_family=self._font,
+            font_size=12,
+        )
+        self.mem_opt_on_launch_check.grid(
+            row=13, column=1, columnspan=2, sticky="w", pady=4
+        )
+
+        # Manual memory stepper
         make_label(body, "手动内存", font_family=self._font, size=12).grid(
-            row=8, column=0, sticky="w", padx=(0, 14), pady=4
+            row=14, column=0, sticky="w", padx=(0, 14), pady=4
         )
         manual_row = ctk.CTkFrame(body, fg_color="transparent")
-        manual_row.grid(row=8, column=1, columnspan=2, sticky="ew", pady=4)
+        manual_row.grid(row=14, column=1, columnspan=2, sticky="ew", pady=4)
         self.manual_memory_spin = IntStepper(
             manual_row,
             owner.memory_var,
@@ -262,7 +404,7 @@ class SettingsPage(ctk.CTkFrame):
             anchor="w",
         )
         self.memory_warning_label.grid(
-            row=9, column=1, columnspan=2, sticky="w", pady=(2, 0)
+            row=15, column=1, columnspan=2, sticky="w", pady=(2, 0)
         )
         self.memory_warning_label.grid_remove()
 
@@ -425,6 +567,13 @@ class SettingsPage(ctk.CTkFrame):
     # Handlers & sync
     # ------------------------------------------------------------------
 
+    def _on_auto_java_toggle(self) -> None:
+        self.sync_controls()
+        self.owner._on_auto_java_toggle()
+
+    def _on_java_choice_selected(self, label: str) -> None:
+        self.owner._on_java_choice_selected(label)
+
     def _on_preset_selected(self, _label: str) -> None:
         self.sync_controls()
         self.owner._on_settings_changed()
@@ -435,6 +584,9 @@ class SettingsPage(ctk.CTkFrame):
 
     def _on_dep_setting_changed(self, _label: str) -> None:
         self.owner._on_settings_changed()
+
+    def _on_optimize_memory(self) -> None:
+        self.owner.optimize_memory_async()
 
     def _on_refresh_memory(self) -> None:
         self.owner.refresh_system_memory(redetect=True)
@@ -450,6 +602,38 @@ class SettingsPage(ctk.CTkFrame):
         self.owner.refresh_system_memory(redetect=True)
         self.sync_controls()
         self.owner.sync_memory_ui()
+
+    def set_java_choices(self, labels: list[str], selected: str = "") -> None:
+        values = labels if labels else [_NO_JAVA_PLACEHOLDER]
+        self.java_combo.configure(values=values)
+        if selected and selected in values:
+            self.owner.java_choice_var.set(selected)
+        elif not labels:
+            self.owner.java_choice_var.set(_NO_JAVA_PLACEHOLDER)
+        elif self.owner.java_choice_var.get() not in values:
+            self.owner.java_choice_var.set(values[0])
+
+    def set_java_hint_color(self, color: str | tuple[str, str]) -> None:
+        self.java_hint_label.configure(text_color=color)
+
+    def set_memory_opt_status(self, text: str, *, optimizing: bool = False) -> None:
+        self._optimizing_memory = optimizing
+        if optimizing:
+            self.optimize_mem_button.configure(state="disabled", text="优化中…")
+        else:
+            self.optimize_mem_button.configure(
+                state="disabled" if self._busy else "normal", text="立即优化内存"
+            )
+        if text:
+            self.mem_opt_hint_var.set(text)
+            self.mem_opt_hint_label.grid()
+        else:
+            self.mem_opt_hint_var.set("")
+            self.mem_opt_hint_label.grid_remove()
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.sync_controls()
 
     def sync_controls(self) -> None:
         owner = self.owner
@@ -467,6 +651,27 @@ class SettingsPage(ctk.CTkFrame):
 
         auto_mem = bool(owner.auto_memory_var.get())
         self.manual_memory_spin.configure(state="disabled" if auto_mem else "normal")
+
+        auto_java = bool(owner.auto_java_var.get())
+        manual_java_disabled = auto_java or self._busy
+        self.java_combo.configure(
+            state="disabled" if manual_java_disabled else "readonly"
+        )
+        self.browse_java_button.configure(
+            state="disabled" if manual_java_disabled else "normal"
+        )
+        self.redetect_java_button.configure(
+            state="disabled" if self._busy else "normal"
+        )
+        self.java_manager_button.configure(
+            state="disabled" if self._busy else "normal"
+        )
+        self.auto_java_check.configure(state="disabled" if self._busy else "normal")
+        self.isolation_check.configure(state="disabled" if self._busy else "normal")
+        if not self._optimizing_memory:
+            self.optimize_mem_button.configure(
+                state="disabled" if self._busy else "normal"
+            )
 
     def update_memory_display(
         self,

@@ -37,10 +37,12 @@ from ..core.manifest import (
     RemoteVersion,
 )
 from ..core.memory import (
+    MemoryOptimizationResult,
     SystemMemoryInfo,
     detect_system_memory,
     is_modded_loader,
     memory_warning_text,
+    optimize_system_memory,
     recommend_memory_mb,
 )
 from ..core.mirrors import (
@@ -68,7 +70,9 @@ from ..core.profiles import (
 )
 from ..core.settings import (
     auto_check_updates_enabled,
+    auto_java_enabled,
     ignored_update_version,
+    memory_optimize_on_launch_enabled,
     resolve_client_id,
 )
 from ..core.taskqueue import (
@@ -114,6 +118,7 @@ from .theme import (
     MUTED,
     RADIUS_BADGE,
     RADIUS_CONTROL,
+    RED,
     SELECT_BG,
     SIDEBAR,
     SUBTLE,
@@ -191,8 +196,8 @@ class LauncherApp(
         self.java_runtimes: list[JavaRuntime] = []
         self.required_java_major: int | None = None
         self._java_runtime: JavaRuntime | None = None
-        self._java_manual = bool(self._config.get("java_manual", False))
-        self._isolation_manual = bool(self._config.get("isolated_manual", False))
+        self._java_choice_map: dict[str, Path] = {}
+        self._memory_optimizing = False
         self._preferred_version = self._config.get("version")
         self._load_generation = 0
         self._java_generation = 0
@@ -301,12 +306,12 @@ class LauncherApp(
             ),
             "username": self.username_var.get().strip(),
             "java": self.java_var.get().strip(),
-            "java_manual": self._java_manual,
+            "auto_java": bool(self.auto_java_var.get()),
+            "java_manual": not bool(self.auto_java_var.get()),
             "java_runtime_dir": str(self._config.get("java_runtime_dir", "")),
             "java_component": str(self._config.get("java_component", "")),
             "memory_mb": self.memory_var.get().strip(),
             "isolated": bool(self.isolation_var.get()),
-            "isolated_manual": self._isolation_manual,
             "download_source": self.dl_source_var.get(),
             "download_kind": self.dl_kind_var.get(),
             "download_loader": self.dl_loader_var.get(),
@@ -345,6 +350,7 @@ class LauncherApp(
             ).strip(),
             "launch_preset": self.current_launch_preset_id(),
             "auto_memory": bool(self.auto_memory_var.get()),
+            "memory_optimize_on_launch": bool(self.memory_optimize_on_launch_var.get()),
             "global_jvm_args": self.global_jvm_args_var.get().strip(),
             "dep_required_mode": self.current_dep_required_mode(),
             "dep_optional_mode": self.current_dep_optional_mode(),
@@ -378,8 +384,9 @@ class LauncherApp(
             value=str(self._config.get("ms_client_id", ""))
         )
         self.java_var = tk.StringVar(value=str(self._config.get("java", "")))
+        self.auto_java_var = tk.BooleanVar(value=auto_java_enabled(self._config))
+        self.java_choice_var = tk.StringVar(value="")
         self.memory_var = tk.StringVar(value=str(self._config.get("memory_mb", "2048")))
-        self.memory_hint_var = tk.StringVar(value="")
         preset_id = normalize_launch_preset(
             self._config.get("launch_preset", DEFAULT_LAUNCH_PRESET)
         )
@@ -387,6 +394,9 @@ class LauncherApp(
         raw_auto_mem = self._config.get("auto_memory")
         self.auto_memory_var = tk.BooleanVar(
             value=raw_auto_mem if isinstance(raw_auto_mem, bool) else True
+        )
+        self.memory_optimize_on_launch_var = tk.BooleanVar(
+            value=memory_optimize_on_launch_enabled(self._config)
         )
         self.global_jvm_args_var = tk.StringVar(
             value=str(self._config.get("global_jvm_args", "") or "")
@@ -406,8 +416,9 @@ class LauncherApp(
         self.dep_max_depth_var = tk.StringVar(
             value=str(clamp_dep_max_depth(self._config.get("dep_max_depth", 3)))
         )
+        raw_isolated = self._config.get("isolated")
         self.isolation_var = tk.BooleanVar(
-            value=bool(self._config.get("isolated", True))
+            value=raw_isolated if isinstance(raw_isolated, bool) else True
         )
         self.status_var = tk.StringVar(value="等待选择游戏目录")
         self.version_hint_var = tk.StringVar(
@@ -416,6 +427,7 @@ class LauncherApp(
         self.profile_badge_var = tk.StringVar(value="")
         self.java_hint_var = tk.StringVar(value="尚未检测 Java")
         self.game_dir_hint_var = tk.StringVar(value="实际游戏目录：—")
+        self.launch_env_summary_var = tk.StringVar(value="")
 
         source_names = [label for _source_id, label in source_labels()]
         configured_source = str(self._config.get("download_source", ""))
@@ -846,11 +858,25 @@ class LauncherApp(
     def current_dep_max_depth(self) -> int:
         return clamp_dep_max_depth(self.dep_max_depth_var.get())
 
+    @property
+    def _java_manual(self) -> bool:
+        if hasattr(self, "auto_java_var"):
+            return not bool(self.auto_java_var.get())
+        return not auto_java_enabled(self._config)
+
+    @_java_manual.setter
+    def _java_manual(self, value: bool) -> None:
+        if hasattr(self, "auto_java_var"):
+            self.auto_java_var.set(not bool(value))
+        if hasattr(self, "settings_page"):
+            self.settings_page.sync_controls()
+
     def global_launch_settings(self) -> GlobalLaunchSettings:
         return GlobalLaunchSettings(
             preset=self.current_launch_preset_id(),
             auto_memory=bool(self.auto_memory_var.get()),
             global_jvm_args=self.global_jvm_args_var.get().strip(),
+            memory_optimize_on_launch=bool(self.memory_optimize_on_launch_var.get()),
         )
 
     def dependency_policy(self) -> DependencyPolicy:
@@ -875,8 +901,6 @@ class LauncherApp(
     def sync_memory_ui(self) -> None:
         rec = self.recommended_memory_for_current_version()
         auto_mem = bool(self.auto_memory_var.get())
-        preset_id = self.current_launch_preset_id()
-        preset_label = PRESET_LABELS[preset_id]
 
         if self._system_memory is not None:
             mem_summary = (
@@ -897,22 +921,89 @@ class LauncherApp(
             self.settings_page.sync_controls()
             self.settings_page.update_memory_display(mem_summary, warning)
 
-        if hasattr(self, "memory_spin"):
-            self.memory_spin.configure(state="disabled" if auto_mem else "normal")
-        if hasattr(self, "memory_hint_label"):
-            if auto_mem:
-                self.memory_hint_var.set(
-                    f"自动分配：预计 {rec} MB · 预设：{preset_label}（可在「设置」调整）"
-                )
-                self.memory_hint_label.configure(text_color=MUTED)
-            elif warning:
-                self.memory_hint_var.set(warning)
-                self.memory_hint_label.configure(text_color=YELLOW)
-            else:
-                self.memory_hint_var.set(
-                    f"手动模式 · 建议分配：{rec} MB · 预设：{preset_label}"
-                )
-                self.memory_hint_label.configure(text_color=MUTED)
+        self.update_launch_env_summary()
+
+    def update_launch_env_summary(self) -> None:
+        """Render the concise 1-line read-only runtime summary on the Launch page."""
+        if not hasattr(self, "launch_page"):
+            return
+
+        active_profile = (
+            self._version_profile if self._version_profile.enabled else VersionProfile()
+        )
+        java_label, java_level = self._java_summary_status()
+
+        if active_profile.memory_mb is not None:
+            mem_label = f"独立内存 {active_profile.memory_mb} MB"
+        elif bool(self.auto_memory_var.get()):
+            mem_label = f"自动内存 {self.recommended_memory_for_current_version()} MB"
+        else:
+            try:
+                manual_val = int(str(self.memory_var.get()).strip())
+            except (TypeError, ValueError):
+                manual_val = 2048
+            mem_label = f"手动内存 {manual_val} MB"
+
+        if active_profile.custom_jvm_args:
+            gc_label = "单版本 JVM"
+        else:
+            gc_label = PRESET_LABELS[self.current_launch_preset_id()]
+
+        iso_label = "版本隔离" if bool(self.isolation_var.get()) else "游戏根目录"
+        summary = f"{java_label} · {mem_label} · {gc_label} · {iso_label}"
+
+        if java_level == "error":
+            color = RED
+            show_actions = True
+        elif java_level == "warn":
+            color = YELLOW
+            show_actions = True
+        else:
+            color = MUTED
+            show_actions = False
+
+        self.launch_page.update_env_summary(
+            summary,
+            color=color,
+            show_java_actions=show_actions,
+        )
+
+    def optimize_memory_async(self) -> None:
+        """Run safe Windows working-set optimization in a background thread."""
+        if self._closing or self._memory_optimizing:
+            return
+        self._memory_optimizing = True
+        if hasattr(self, "settings_page"):
+            self.settings_page.set_memory_opt_status("正在整理系统空闲内存…", optimizing=True)
+
+        def worker() -> None:
+            result = optimize_system_memory()
+            self._post("memory_optimized", result)
+
+        threading.Thread(target=worker, daemon=True, name="memory-optimize").start()
+
+    def _event_memory_optimized(self, result: MemoryOptimizationResult) -> None:
+        self._memory_optimizing = False
+        if self._closing:
+            return
+        if result.after is not None:
+            self._system_memory = result.after
+        self.sync_memory_ui()
+        summary = result.summary_text()
+        if hasattr(self, "settings_page"):
+            self.settings_page.set_memory_opt_status(summary, optimizing=False)
+        self._append_log(summary, "success" if result.reclaimed_mb > 0 else "muted")
+
+    def _event_launch_memory_optimized(self, result: MemoryOptimizationResult) -> None:
+        if self._closing:
+            return
+        if result.after is not None:
+            self._system_memory = result.after
+        self.sync_memory_ui()
+        if hasattr(self, "settings_page"):
+            self.settings_page.set_memory_opt_status(
+                result.summary_text(), optimizing=False
+            )
 
     def _on_manual_memory_change(self) -> None:
         self.sync_memory_ui()
@@ -1061,6 +1152,7 @@ class LauncherApp(
         self._select_java_for_current_version()
         if self._java_manual or (profile.enabled and profile.java_path):
             self._update_java_hint()
+        self.sync_memory_ui()
         summary_id = self.selected_version.version_id if self.selected_version else ""
         if profile.enabled:
             self._append_log(f"已更新 {summary_id} 的独立配置：{profile.summary_text()}", "info")
@@ -1260,9 +1352,10 @@ class LauncherApp(
         self.version_profile_button.configure(state=state)
         self.manage_versions_button.configure(state=state)
         self.version_combo.configure(state="disabled" if busy else "readonly")
-        self.browse_java_button.configure(state=state)
-        self.auto_java_button.configure(state=state)
-        self.java_manager_button.configure(state=state)
+        if hasattr(self, "launch_page"):
+            self.launch_page.set_busy(busy)
+        if hasattr(self, "settings_page"):
+            self.settings_page.set_busy(busy)
         if hasattr(self, "dl_install_button"):
             self.dl_install_button.configure(
                 state="disabled" if busy or self._dl_busy else "normal"

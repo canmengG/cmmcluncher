@@ -1,4 +1,4 @@
-"""Launch page: game directory, version selection, account, Java, and launch action."""
+"""Launch page: game directory, version selection, account, concise runtime summary, and launch action."""
 
 from __future__ import annotations
 
@@ -8,12 +8,11 @@ import customtkinter as ctk
 
 from ..theme import (
     ACCENT,
+    BORDER,
     MUTED,
     TEXT,
-    IntStepper,
     make_button,
     make_card,
-    make_checkbox,
     make_combo,
     make_entry,
     make_label,
@@ -133,26 +132,26 @@ class LaunchPage(ctk.CTkFrame):
         owner.profile_badge_label.grid(row=5, column=1, columnspan=2, sticky="w", pady=(2, 0))
         owner.profile_badge_label.grid_remove()
 
-        # Card 2: Account, Java & runtime options
-        env_card = make_card(self)
-        env_card.grid(row=1, column=0, sticky="ew", pady=(12, 0))
-        env_body = ctk.CTkFrame(env_card, fg_color="transparent")
-        env_body.pack(fill="x", padx=18, pady=14)
-        env_body.grid_columnconfigure(1, weight=1)
+        # Card 2: Account & concise single-line runtime summary
+        account_card = make_card(self)
+        account_card.grid(row=1, column=0, sticky="ew", pady=(12, 0))
+        acct_body = ctk.CTkFrame(account_card, fg_color="transparent")
+        acct_body.pack(fill="x", padx=18, pady=14)
+        acct_body.grid_columnconfigure(1, weight=1)
 
         make_label(
-            env_body,
-            "账户与运行环境",
+            acct_body,
+            "账户",
             font_family=self._font,
             size=14,
             weight="bold",
             text_color=TEXT,
         ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
 
-        make_label(env_body, "账户", font_family=self._font, size=12).grid(
+        make_label(acct_body, "账户", font_family=self._font, size=12).grid(
             row=1, column=0, sticky="w", padx=(0, 12), pady=4
         )
-        account_row = ctk.CTkFrame(env_body, fg_color="transparent")
+        account_row = ctk.CTkFrame(acct_body, fg_color="transparent")
         account_row.grid(row=1, column=1, columnspan=2, sticky="ew", pady=4)
         owner.account_label = make_label(
             account_row,
@@ -173,112 +172,65 @@ class LaunchPage(ctk.CTkFrame):
         )
         owner.ms_login_button.pack(side="right", padx=(0, 6))
 
-        make_label(env_body, "玩家名", font_family=self._font, size=12).grid(
+        make_label(acct_body, "玩家名", font_family=self._font, size=12).grid(
             row=2, column=0, sticky="w", padx=(0, 12), pady=4
         )
         owner.username_entry = make_entry(
-            env_body, owner.username_var, font_family=self._font
+            acct_body, owner.username_var, font_family=self._font
         )
         owner.username_entry.grid(row=2, column=1, sticky="ew", pady=4)
         make_label(
-            env_body,
+            acct_body,
             "离线账户用户名；微软登录后自动使用正版档案",
             font_family=self._font,
             size=11,
             text_color=MUTED,
         ).grid(row=2, column=2, sticky="w", padx=(10, 0), pady=4)
 
-        make_label(env_body, "Java", font_family=self._font, size=12).grid(
-            row=3, column=0, sticky="w", padx=(0, 12), pady=4
-        )
-        owner.java_entry = make_entry(
-            env_body,
-            owner.java_var,
-            placeholder_text="自动检测或选择 java.exe",
+        # Subtle divider + single-line read-only runtime summary (alerts + quick buttons only on Java issue)
+        divider = ctk.CTkFrame(acct_body, height=1, fg_color=BORDER)
+        divider.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(12, 10))
+
+        self.env_summary_row = ctk.CTkFrame(acct_body, fg_color="transparent")
+        self.env_summary_row.grid(row=4, column=0, columnspan=3, sticky="ew")
+        self.env_summary_row.grid_columnconfigure(0, weight=1)
+
+        self.env_summary_label = make_label(
+            self.env_summary_row,
+            textvariable=owner.launch_env_summary_var,
             font_family=self._font,
+            size=11,
+            text_color=MUTED,
+            anchor="w",
+            justify="left",
         )
-        owner.java_entry.grid(row=3, column=1, sticky="ew", pady=4)
-        java_buttons = ctk.CTkFrame(env_body, fg_color="transparent")
-        java_buttons.grid(row=3, column=2, sticky="e", padx=(8, 0), pady=4)
-        owner.browse_java_button = make_button(
-            java_buttons, "浏览…", owner._browse_java, font_family=self._font, width=74
+        self.env_summary_label.grid(row=0, column=0, sticky="ew")
+
+        self.java_alert_actions = ctk.CTkFrame(
+            self.env_summary_row, fg_color="transparent"
         )
-        owner.browse_java_button.pack(side="left")
-        owner.auto_java_button = make_button(
-            java_buttons, "自动检测", owner._auto_java, font_family=self._font, width=86
+        self.java_alert_actions.grid(row=0, column=1, sticky="e", padx=(10, 0))
+        self.goto_settings_button = make_button(
+            self.java_alert_actions,
+            "前往设置",
+            lambda: owner.show_page("settings"),
+            font_family=self._font,
+            width=78,
+            height=26,
+            font_size=11,
         )
-        owner.auto_java_button.pack(side="left", padx=(6, 0))
-        owner.java_manager_button = make_button(
-            java_buttons,
+        self.goto_settings_button.pack(side="left", padx=(0, 6))
+        self.get_java_button = make_button(
+            self.java_alert_actions,
             "获取 Java…",
             owner._open_java_manager,
             font_family=self._font,
-            width=96,
+            width=86,
+            height=26,
+            font_size=11,
         )
-        owner.java_manager_button.pack(side="left", padx=(6, 0))
-
-        owner.java_hint_label = make_label(
-            env_body,
-            textvariable=owner.java_hint_var,
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-            wraplength=760,
-            justify="left",
-            anchor="w",
-        )
-        owner.java_hint_label.grid(row=4, column=1, columnspan=2, sticky="w", pady=(0, 8))
-
-        make_label(env_body, "内存", font_family=self._font, size=12).grid(
-            row=5, column=0, sticky="w", padx=(0, 12), pady=4
-        )
-        runtime_row = ctk.CTkFrame(env_body, fg_color="transparent")
-        runtime_row.grid(row=5, column=1, columnspan=2, sticky="ew", pady=4)
-        owner.memory_spin = IntStepper(
-            runtime_row,
-            owner.memory_var,
-            from_=512,
-            to=65536,
-            increment=512,
-            entry_width=64,
-            font_family=self._font,
-            command=owner._on_manual_memory_change,
-        )
-        owner.memory_spin.pack(side="left")
-        make_label(
-            runtime_row, "MB", font_family=self._font, size=12, text_color=MUTED
-        ).pack(side="left", padx=(8, 22))
-        owner.isolation_check = make_checkbox(
-            runtime_row,
-            "版本隔离（游戏目录使用 versions/<版本>）",
-            owner.isolation_var,
-            command=owner._on_isolation_toggle,
-            font_family=self._font,
-            font_size=12,
-        )
-        owner.isolation_check.pack(side="left")
-
-        owner.memory_hint_label = make_label(
-            env_body,
-            textvariable=owner.memory_hint_var,
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-            wraplength=760,
-            justify="left",
-            anchor="w",
-        )
-        owner.memory_hint_label.grid(row=6, column=1, columnspan=2, sticky="w", pady=(2, 0))
-
-        owner.game_dir_hint_label = make_label(
-            env_body,
-            textvariable=owner.game_dir_hint_var,
-            font_family=self._font,
-            size=11,
-            text_color=MUTED,
-            anchor="w",
-        )
-        owner.game_dir_hint_label.grid(row=7, column=1, columnspan=2, sticky="w", pady=(4, 0))
+        self.get_java_button.pack(side="left")
+        self.java_alert_actions.grid_remove()
 
         # Spacer pushes the launch action bar cleanly toward the bottom
         spacer = ctk.CTkFrame(self, fg_color="transparent")
@@ -329,3 +281,21 @@ class LaunchPage(ctk.CTkFrame):
             font_size=14,
         )
         owner.launch_button.grid(row=0, column=3, sticky="e")
+
+    def update_env_summary(
+        self,
+        text: str,
+        *,
+        color: str | tuple[str, str] = MUTED,
+        show_java_actions: bool = False,
+    ) -> None:
+        """Update the 1-line runtime summary and toggle Java quick actions."""
+        self.owner.launch_env_summary_var.set(text)
+        self.env_summary_label.configure(text_color=color)
+        if show_java_actions:
+            self.java_alert_actions.grid()
+        else:
+            self.java_alert_actions.grid_remove()
+
+    def set_busy(self, busy: bool) -> None:
+        self.get_java_button.configure(state="disabled" if busy else "normal")
