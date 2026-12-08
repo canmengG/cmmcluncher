@@ -214,6 +214,9 @@ class ContentSource:
     def project(self, project_id: str) -> ContentProject:
         raise NotImplementedError
 
+    def version(self, version_id: str) -> ContentVersion | None:
+        return None
+
     def enabled(self) -> bool:
         return True
 
@@ -508,6 +511,15 @@ class ModrinthSource(ContentSource):
         if not isinstance(data, dict):
             raise ContentError("Modrinth 项目响应格式错误。")
         return _parse_modrinth_project(data)
+
+    def version(self, version_id: str) -> ContentVersion | None:
+        version_id = _clean_id(version_id, "版本 ID")
+        data = self._get_json(
+            f"/version/{urllib.parse.quote(version_id)}", max_size=MAX_JSON_BYTES
+        )
+        if not isinstance(data, dict):
+            return None
+        return _parse_modrinth_version(data)
 
     def projects(self, ids: Iterable[str]) -> list[ContentProject]:
         cleaned = []

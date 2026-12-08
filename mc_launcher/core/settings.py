@@ -11,6 +11,15 @@ import json
 import os
 from pathlib import Path
 
+from .content.dependencies import (
+    DEFAULT_DEP_MAX_DEPTH,
+    DEFAULT_DEP_OPTIONAL_MODE,
+    DEFAULT_DEP_REQUIRED_MODE,
+    DependencyPolicy,
+    clamp_dep_max_depth,
+    normalize_dep_optional_mode,
+    normalize_dep_required_mode,
+)
 from .profiles import (
     DEFAULT_LAUNCH_PRESET,
     GlobalLaunchSettings,
@@ -153,3 +162,72 @@ def save_global_launch_settings(settings: GlobalLaunchSettings) -> None:
     data["auto_memory"] = cleaned.auto_memory
     data["global_jvm_args"] = cleaned.global_jvm_args
     save_config(data)
+
+
+def dep_required_mode(config: dict | None = None) -> str:
+    """Return required-dependency handling mode (``auto`` or ``skip``)."""
+    data = config if isinstance(config, dict) else load_config()
+    return normalize_dep_required_mode(
+        data.get("dep_required_mode", DEFAULT_DEP_REQUIRED_MODE)
+    )
+
+
+def set_dep_required_mode(mode: str) -> None:
+    """Persist required-dependency handling mode in config.json."""
+    data = load_config()
+    data["dep_required_mode"] = normalize_dep_required_mode(mode)
+    save_config(data)
+
+
+def dep_optional_mode(config: dict | None = None) -> str:
+    """Return optional-dependency handling mode (``skip``, ``auto``, or ``ask``)."""
+    data = config if isinstance(config, dict) else load_config()
+    return normalize_dep_optional_mode(
+        data.get("dep_optional_mode", DEFAULT_DEP_OPTIONAL_MODE)
+    )
+
+
+def set_dep_optional_mode(mode: str) -> None:
+    """Persist optional-dependency handling mode in config.json."""
+    data = load_config()
+    data["dep_optional_mode"] = normalize_dep_optional_mode(mode)
+    save_config(data)
+
+
+def auto_select_best_version_enabled(config: dict | None = None) -> bool:
+    """Return whether content installs auto-select the best version without a popup."""
+    data = config if isinstance(config, dict) else load_config()
+    value = data.get("auto_select_best_version")
+    if isinstance(value, bool):
+        return value
+    return True
+
+
+def set_auto_select_best_version_enabled(enabled: bool) -> None:
+    """Persist the auto-select-best-version toggle in config.json."""
+    data = load_config()
+    data["auto_select_best_version"] = bool(enabled)
+    save_config(data)
+
+
+def dep_max_depth(config: dict | None = None) -> int:
+    """Return recursive dependency resolution max depth (1–5, default 3)."""
+    data = config if isinstance(config, dict) else load_config()
+    return clamp_dep_max_depth(data.get("dep_max_depth", DEFAULT_DEP_MAX_DEPTH))
+
+
+def set_dep_max_depth(depth: int) -> None:
+    """Persist recursive dependency resolution max depth in config.json."""
+    data = load_config()
+    data["dep_max_depth"] = clamp_dep_max_depth(depth)
+    save_config(data)
+
+
+def load_dependency_policy(config: dict | None = None) -> DependencyPolicy:
+    """Build a :class:`DependencyPolicy` from ``config.json``."""
+    data = config if isinstance(config, dict) else load_config()
+    return DependencyPolicy(
+        required_mode=dep_required_mode(data),
+        optional_mode=dep_optional_mode(data),
+        max_depth=dep_max_depth(data),
+    ).validated()
