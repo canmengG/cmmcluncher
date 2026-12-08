@@ -526,8 +526,8 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     self.assertIn("16.0 GB", app.settings_page.mem_summary_var.get())
                     self.assertIn("自动分配", app.memory_hint_var.get())
 
-                    app.launch_preset_label_var.set("模组 / 整合包优化")
-                    app.settings_page._on_preset_selected("模组 / 整合包优化")
+                    app.launch_preset_label_var.set("G1GC Aikar（大堆整合包）")
+                    app.settings_page._on_preset_selected("G1GC Aikar（大堆整合包）")
                     app.auto_memory_var.set(False)
                     app.settings_page._on_auto_memory_toggle()
                     app.settings_page._on_apply_recommended()
@@ -540,7 +540,7 @@ class LauncherUiSmokeTests(unittest.TestCase):
                     app.update()
 
                     saved = json.loads(app._config_file().read_text(encoding="utf-8"))
-                    self.assertEqual(saved["launch_preset"], "modpack")
+                    self.assertEqual(saved["launch_preset"], "g1gc_aikar")
                     self.assertFalse(saved["auto_memory"])
                     self.assertEqual(saved["dep_required_mode"], "auto")
                     self.assertEqual(saved["dep_optional_mode"], "ask")

@@ -40,13 +40,13 @@ class LaunchPreset:
     min_java_major: int | None = None
 
 
-DEFAULT_LAUNCH_PRESET = "balanced"
+DEFAULT_LAUNCH_PRESET = "g1gc"
 
 LAUNCH_PRESETS: dict[str, LaunchPreset] = {
-    "balanced": LaunchPreset(
-        id="balanced",
-        label="均衡默认",
-        description="通用 G1GC 参数与常规内存档位，适合原版与轻量模组。",
+    "g1gc": LaunchPreset(
+        id="g1gc",
+        label="G1GC（默认）",
+        description="通用 G1GC 参数与常规内存档位，适合原版与轻量模组（Java 8–21+ 通用）。",
         jvm_args=(
             "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 "
             "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC "
@@ -54,21 +54,10 @@ LAUNCH_PRESETS: dict[str, LaunchPreset] = {
             "-XX:G1HeapRegionSize=8M"
         ),
     ),
-    "lightweight": LaunchPreset(
-        id="lightweight",
-        label="低配省内存",
-        description="保守内存档位与低开销 G1GC，适合 8 GB 及以下主机或纯原版。",
-        jvm_args=(
-            "-XX:+UseG1GC -XX:MaxGCPauseMillis=100 "
-            "-XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 "
-            "-XX:G1MaxNewSizePercent=30 -XX:G1HeapRegionSize=4M "
-            "-XX:G1ReservePercent=15"
-        ),
-    ),
-    "modpack": LaunchPreset(
-        id="modpack",
-        label="模组 / 整合包优化",
-        description="Aikar / G1GC 大堆优化与较高内存档位，减少大型整合包 GC 卡顿。",
+    "g1gc_aikar": LaunchPreset(
+        id="g1gc_aikar",
+        label="G1GC Aikar（大堆整合包）",
+        description="Aikar 大堆优化参数与较高内存档位，适合中大型模组与整合包，减少 GC 卡顿。",
         jvm_args=(
             "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 "
             "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC "
@@ -80,25 +69,38 @@ LAUNCH_PRESETS: dict[str, LaunchPreset] = {
     ),
     "zgc": LaunchPreset(
         id="zgc",
-        label="低延迟 ZGC (Java 21+)",
-        description="分代 ZGC 极低停顿；若当前版本实际 Java < 21 将自动安全回退 G1GC。",
+        label="ZGC（Java 21+）",
+        description="分代 ZGC 极低停顿（需 Java 21+）；若当前版本实际 Java < 21 将自动安全回退到 G1GC（默认）。",
         jvm_args="-XX:+UseZGC -XX:+ZGenerational",
         min_java_major=21,
+    ),
+    "parallel": LaunchPreset(
+        id="parallel",
+        label="ParallelGC（低开销吞吐）",
+        description="低额外开销吞吐型 ParallelGC 与保守内存档位，适合低配主机或纯原版。",
+        jvm_args="-XX:+UseParallelGC",
     ),
     "custom": LaunchPreset(
         id="custom",
         label="自定义",
-        description="使用下方手动填写的全局自定义 JVM 参数。",
+        description="使用下方手动填写的全局自定义 JVM 参数（留空表示不附加额外参数）。",
         jvm_args="",
     ),
+}
+
+LEGACY_LAUNCH_PRESET_ALIASES: dict[str, str] = {
+    "balanced": "g1gc",
+    "modpack": "g1gc_aikar",
+    "lightweight": "parallel",
 }
 
 VALID_LAUNCH_PRESETS: tuple[str, ...] = tuple(LAUNCH_PRESETS.keys())
 
 
 def normalize_launch_preset(preset: str | None) -> str:
-    """Return a valid preset id, falling back to ``balanced``."""
+    """Return a valid preset id, mapping legacy 0.14.0 ids and falling back to ``g1gc``."""
     key = str(preset or "").strip().lower()
+    key = LEGACY_LAUNCH_PRESET_ALIASES.get(key, key)
     if key in LAUNCH_PRESETS:
         return key
     return DEFAULT_LAUNCH_PRESET
@@ -111,6 +113,7 @@ class GlobalLaunchSettings:
     preset: str = DEFAULT_LAUNCH_PRESET
     auto_memory: bool = True
     global_jvm_args: str = ""
+    memory_optimize_on_launch: bool = True
 
     def validated(self, *, strict_jvm: bool = False) -> "GlobalLaunchSettings":
         preset_id = normalize_launch_preset(self.preset)
@@ -121,6 +124,7 @@ class GlobalLaunchSettings:
             preset=preset_id,
             auto_memory=bool(self.auto_memory),
             global_jvm_args=jvm_text,
+            memory_optimize_on_launch=bool(self.memory_optimize_on_launch),
         )
 
 
@@ -146,7 +150,7 @@ def resolve_global_jvm_args(
         fallback = LAUNCH_PRESETS[DEFAULT_LAUNCH_PRESET]
         warnings.append(
             f"当前 Java {java_major} 低于 {preset_info.min_java_major}，"
-            "“低延迟 ZGC (Java 21+)”预设已自动安全回退为 G1GC 参数。"
+            f"“{preset_info.label}”预设已自动安全回退为 {fallback.label} 参数。"
         )
         return parse_jvm_args(fallback.jvm_args), warnings
 

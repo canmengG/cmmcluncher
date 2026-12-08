@@ -144,6 +144,46 @@ def set_global_jvm_args(raw: str) -> None:
     save_config(data)
 
 
+def memory_optimize_on_launch_enabled(config: dict | None = None) -> bool:
+    """Return whether pre-launch working-set memory optimization is enabled."""
+    data = config if isinstance(config, dict) else load_config()
+    value = data.get("memory_optimize_on_launch")
+    if isinstance(value, bool):
+        return value
+    return True
+
+
+def set_memory_optimize_on_launch_enabled(enabled: bool) -> None:
+    """Persist the pre-launch memory optimization toggle in config.json."""
+    data = load_config()
+    data["memory_optimize_on_launch"] = bool(enabled)
+    save_config(data)
+
+
+def auto_java_enabled(config: dict | None = None) -> bool:
+    """Return whether automatic per-version Java selection is enabled.
+
+    Seamlessly reads legacy ``java_manual`` when ``auto_java`` is absent.
+    """
+    data = config if isinstance(config, dict) else load_config()
+    value = data.get("auto_java")
+    if isinstance(value, bool):
+        return value
+    legacy_manual = data.get("java_manual")
+    if isinstance(legacy_manual, bool):
+        return not legacy_manual
+    return True
+
+
+def set_auto_java_enabled(enabled: bool) -> None:
+    """Persist ``auto_java`` (and mirror ``java_manual``) in config.json."""
+    flag = bool(enabled)
+    data = load_config()
+    data["auto_java"] = flag
+    data["java_manual"] = not flag
+    save_config(data)
+
+
 def load_global_launch_settings(config: dict | None = None) -> GlobalLaunchSettings:
     """Build a :class:`GlobalLaunchSettings` snapshot from ``config.json``."""
     data = config if isinstance(config, dict) else load_config()
@@ -151,6 +191,7 @@ def load_global_launch_settings(config: dict | None = None) -> GlobalLaunchSetti
         preset=launch_preset(data),
         auto_memory=auto_memory_enabled(data),
         global_jvm_args=global_jvm_args(data),
+        memory_optimize_on_launch=memory_optimize_on_launch_enabled(data),
     )
 
 
@@ -161,6 +202,7 @@ def save_global_launch_settings(settings: GlobalLaunchSettings) -> None:
     data["launch_preset"] = cleaned.preset
     data["auto_memory"] = cleaned.auto_memory
     data["global_jvm_args"] = cleaned.global_jvm_args
+    data["memory_optimize_on_launch"] = cleaned.memory_optimize_on_launch
     save_config(data)
 
 
