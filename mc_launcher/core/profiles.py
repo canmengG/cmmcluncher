@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from .errors import LauncherError, VersionError
+from .memory import (
+    SystemMemoryInfo,
+    recommend_memory_mb,
+)
 from .models import LaunchOptions, MicrosoftAccount, VersionSummary
 from .safety import clamp_int as _clamp_int, is_link_like as _is_link_like, is_within
 
@@ -24,6 +28,130 @@ MIN_RESOLUTION = 320
 MAX_RESOLUTION = 7680
 MAX_JVM_ARGS = 128
 MAX_JVM_ARG_LENGTH = 2048
+
+@dataclass(frozen=True)
+class LaunchPreset:
+    """Named global JVM / memory tuning profile."""
+
+    id: str
+    label: str
+    description: str
+    jvm_args: str
+    min_java_major: int | None = None
+
+
+DEFAULT_LAUNCH_PRESET = "balanced"
+
+LAUNCH_PRESETS: dict[str, LaunchPreset] = {
+    "balanced": LaunchPreset(
+        id="balanced",
+        label="均衡默认",
+        description="通用 G1GC 参数与常规内存档位，适合原版与轻量模组。",
+        jvm_args=(
+            "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 "
+            "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC "
+            "-XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 "
+            "-XX:G1HeapRegionSize=8M"
+        ),
+    ),
+    "lightweight": LaunchPreset(
+        id="lightweight",
+        label="低配省内存",
+        description="保守内存档位与低开销 G1GC，适合 8 GB 及以下主机或纯原版。",
+        jvm_args=(
+            "-XX:+UseG1GC -XX:MaxGCPauseMillis=100 "
+            "-XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 "
+            "-XX:G1MaxNewSizePercent=30 -XX:G1HeapRegionSize=4M "
+            "-XX:G1ReservePercent=15"
+        ),
+    ),
+    "modpack": LaunchPreset(
+        id="modpack",
+        label="模组 / 整合包优化",
+        description="Aikar / G1GC 大堆优化与较高内存档位，减少大型整合包 GC 卡顿。",
+        jvm_args=(
+            "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 "
+            "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC "
+            "-XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 "
+            "-XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M "
+            "-XX:G1ReservePercent=20 -XX:InitiatingHeapOccupancyPercent=15 "
+            "-XX:G1MixedGCCountTarget=4 -XX:SurvivorRatio=32"
+        ),
+    ),
+    "zgc": LaunchPreset(
+        id="zgc",
+        label="低延迟 ZGC (Java 21+)",
+        description="分代 ZGC 极低停顿；若当前版本实际 Java < 21 将自动安全回退 G1GC。",
+        jvm_args="-XX:+UseZGC -XX:+ZGenerational",
+        min_java_major=21,
+    ),
+    "custom": LaunchPreset(
+        id="custom",
+        label="自定义",
+        description="使用下方手动填写的全局自定义 JVM 参数。",
+        jvm_args="",
+    ),
+}
+
+VALID_LAUNCH_PRESETS: tuple[str, ...] = tuple(LAUNCH_PRESETS.keys())
+
+
+def normalize_launch_preset(preset: str | None) -> str:
+    """Return a valid preset id, falling back to ``balanced``."""
+    key = str(preset or "").strip().lower()
+    if key in LAUNCH_PRESETS:
+        return key
+    return DEFAULT_LAUNCH_PRESET
+
+
+@dataclass(frozen=True)
+class GlobalLaunchSettings:
+    """Persisted global launch defaults (overridden by enabled VersionProfile)."""
+
+    preset: str = DEFAULT_LAUNCH_PRESET
+    auto_memory: bool = True
+    global_jvm_args: str = ""
+
+    def validated(self, *, strict_jvm: bool = False) -> "GlobalLaunchSettings":
+        preset_id = normalize_launch_preset(self.preset)
+        jvm_text = str(self.global_jvm_args or "").strip()
+        if jvm_text and (preset_id == "custom" or strict_jvm):
+            parse_jvm_args(jvm_text)
+        return GlobalLaunchSettings(
+            preset=preset_id,
+            auto_memory=bool(self.auto_memory),
+            global_jvm_args=jvm_text,
+        )
+
+
+def resolve_global_jvm_args(
+    global_settings: GlobalLaunchSettings,
+    *,
+    java_major: int | None = None,
+) -> tuple[tuple[str, ...], list[str]]:
+    """Resolve global preset / custom JVM flags with safe Java < 21 ZGC fallback."""
+    cleaned = global_settings.validated()
+    warnings: list[str] = []
+    preset_info = LAUNCH_PRESETS[cleaned.preset]
+
+    if cleaned.preset == "custom":
+        return parse_jvm_args(cleaned.global_jvm_args), warnings
+
+    if (
+        cleaned.preset == "zgc"
+        and preset_info.min_java_major is not None
+        and java_major is not None
+        and java_major < preset_info.min_java_major
+    ):
+        fallback = LAUNCH_PRESETS[DEFAULT_LAUNCH_PRESET]
+        warnings.append(
+            f"当前 Java {java_major} 低于 {preset_info.min_java_major}，"
+            "“低延迟 ZGC (Java 21+)”预设已自动安全回退为 G1GC 参数。"
+        )
+        return parse_jvm_args(fallback.jvm_args), warnings
+
+    return parse_jvm_args(preset_info.jvm_args), warnings
+
 
 JVM_PRESETS: dict[str, str] = {
     "G1GC 推荐": (
@@ -390,6 +518,11 @@ def resolve_profile_launch_options(
     default_memory_mb: int,
     isolated: bool,
     profile: VersionProfile | None = None,
+    global_settings: GlobalLaunchSettings | None = None,
+    java_major: int | None = None,
+    system_memory: SystemMemoryInfo | None = None,
+    is_modded: bool = False,
+    warnings_out: list[str] | None = None,
     account: MicrosoftAccount | None = None,
     natives_dir: Path | None = None,
     check_writable: bool = True,
@@ -401,14 +534,26 @@ def resolve_profile_launch_options(
     override_fullscreen: bool | None = None,
     override_server: str | None = None,
 ) -> LaunchOptions:
-    """Merge global defaults, enabled version profile, and explicit overrides."""
-    active = profile if (profile is not None and profile.enabled) else VersionProfile()
+    """Merge global defaults/presets, enabled version profile, and explicit overrides.
 
-    memory_mb = (
-        override_memory_mb
-        if override_memory_mb is not None
-        else (active.memory_mb if active.memory_mb is not None else default_memory_mb)
-    )
+    Precedence: explicit override > enabled per-version profile > global launch settings > default fallback.
+    """
+    active = profile if (profile is not None and profile.enabled) else VersionProfile()
+    cleaned_global = global_settings.validated() if global_settings is not None else None
+
+    if override_memory_mb is not None:
+        memory_mb = override_memory_mb
+    elif active.memory_mb is not None:
+        memory_mb = active.memory_mb
+    elif cleaned_global is not None and cleaned_global.auto_memory:
+        memory_mb = recommend_memory_mb(
+            system_memory,
+            is_modded=is_modded,
+            preset=cleaned_global.preset,
+        )
+    else:
+        memory_mb = default_memory_mb
+
     if override_java_path is not None:
         java_path = override_java_path
     elif active.java_path:
@@ -416,8 +561,18 @@ def resolve_profile_launch_options(
     else:
         java_path = default_java_path
 
-    jvm_text = override_jvm_args if override_jvm_args is not None else active.custom_jvm_args
-    jvm_args = parse_jvm_args(jvm_text)
+    if override_jvm_args is not None:
+        jvm_args = parse_jvm_args(override_jvm_args)
+    elif active.custom_jvm_args:
+        jvm_args = parse_jvm_args(active.custom_jvm_args)
+    elif cleaned_global is not None:
+        jvm_args, preset_warnings = resolve_global_jvm_args(
+            cleaned_global, java_major=java_major
+        )
+        if warnings_out is not None and preset_warnings:
+            warnings_out.extend(preset_warnings)
+    else:
+        jvm_args = ()
 
     has_override_res = override_width is not None or override_height is not None
     custom_resolution = has_override_res or active.custom_resolution

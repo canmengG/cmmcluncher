@@ -11,6 +11,11 @@ import json
 import os
 from pathlib import Path
 
+from .profiles import (
+    DEFAULT_LAUNCH_PRESET,
+    GlobalLaunchSettings,
+    normalize_launch_preset,
+)
 from .storage import app_data_dir
 
 ENV_CLIENT_ID = "MC_LAUNCHER_MS_CLIENT_ID"
@@ -84,4 +89,67 @@ def set_ignored_update_version(version: str) -> None:
     """Persist the skipped release version string in config.json."""
     data = load_config()
     data["ignored_update_version"] = str(version or "").strip()
+    save_config(data)
+
+
+def launch_preset(config: dict | None = None) -> str:
+    """Return the persisted global launch preset id."""
+    data = config if isinstance(config, dict) else load_config()
+    return normalize_launch_preset(data.get("launch_preset", DEFAULT_LAUNCH_PRESET))
+
+
+def set_launch_preset(preset: str) -> None:
+    """Persist the global launch preset id in config.json."""
+    data = load_config()
+    data["launch_preset"] = normalize_launch_preset(preset)
+    save_config(data)
+
+
+def auto_memory_enabled(config: dict | None = None) -> bool:
+    """Return whether automatic game memory allocation is enabled."""
+    data = config if isinstance(config, dict) else load_config()
+    value = data.get("auto_memory")
+    if isinstance(value, bool):
+        return value
+    return True
+
+
+def set_auto_memory_enabled(enabled: bool) -> None:
+    """Persist the automatic memory toggle in config.json."""
+    data = load_config()
+    data["auto_memory"] = bool(enabled)
+    save_config(data)
+
+
+def global_jvm_args(config: dict | None = None) -> str:
+    """Return persisted global custom JVM args (used when preset is ``custom``)."""
+    data = config if isinstance(config, dict) else load_config()
+    value = data.get("global_jvm_args", "")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def set_global_jvm_args(raw: str) -> None:
+    """Persist global custom JVM args in config.json."""
+    data = load_config()
+    data["global_jvm_args"] = str(raw or "").strip()
+    save_config(data)
+
+
+def load_global_launch_settings(config: dict | None = None) -> GlobalLaunchSettings:
+    """Build a :class:`GlobalLaunchSettings` snapshot from ``config.json``."""
+    data = config if isinstance(config, dict) else load_config()
+    return GlobalLaunchSettings(
+        preset=launch_preset(data),
+        auto_memory=auto_memory_enabled(data),
+        global_jvm_args=global_jvm_args(data),
+    )
+
+
+def save_global_launch_settings(settings: GlobalLaunchSettings) -> None:
+    """Validate and persist all global launch settings to ``config.json``."""
+    cleaned = settings.validated()
+    data = load_config()
+    data["launch_preset"] = cleaned.preset
+    data["auto_memory"] = cleaned.auto_memory
+    data["global_jvm_args"] = cleaned.global_jvm_args
     save_config(data)
